@@ -1,0 +1,120 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #172f29;
+  background: #f4f6f1;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: clamp(2rem, 8vw, 6rem) 1.5rem;
+}
+
+.eyebrow {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+h1 {
+  font-size: clamp(2.5rem, 7vw, 4.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.intro {
+  max-width: 38rem;
+  font-size: 1.2rem;
+  line-height: 1.7;
+}
+
+section {
+  margin-top: 2rem;
+  padding: 1.5rem;
+  border: 1px solid #becdc2;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+p {
+  line-height: 1.6;
+}
+
+.note {
+  color: #4a6056;
+}
+
+label {
+  display: block;
+  margin: 1rem 0 0.4rem;
+  font-weight: 600;
+}
+
+input[type='text'],
+input[type='file'] {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.6rem;
+  font: inherit;
+}
+
+input[type='text'] {
+  width: 100%;
+}
+
+li {
+  padding: 1rem 0;
+  border-bottom: 1px solid #becdc2;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+
+button,
+#download {
+  padding: 0.65rem 1rem;
+  border: 1px solid #4a6056;
+  border-radius: 0.35rem;
+  font: inherit;
+  color: #172f29;
+  background: #e6eee6;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+:disabled {
+  opacity: 0.55;
+}
+
+:focus-visible {
+  outline: 3px solid #165e98;
+  outline-offset: 3px;
+}
+
+.acknowledgment {
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+[hidden] {
+  display: none !important;
+}
