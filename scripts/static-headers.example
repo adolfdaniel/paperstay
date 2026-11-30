@@ -1,0 +1,15 @@
+# Netlify/Cloudflare-style example; translate to the equivalent headers on your host.
+# Build root: npm run build
+# Build subpath: LOCAL_PDF_BASE=/tools/pdf/ npm run build
+# Serve the whole dist directory at that same path. Never rewrite missing assets
+# to index.html. Use HTTPS (localhost is the development exception).
+# Serve .wasm as application/wasm, .js as text/javascript, and .webmanifest as
+# application/manifest+json. The worker must be served from <base>/sw.js without
+# redirects and with Cache-Control: no-cache. Its default scope is the same base.
+# Never force worker activation or inject a hosting platform's runtime scripts.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob:; img-src 'self' blob: data:; font-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Cache-Control: no-cache

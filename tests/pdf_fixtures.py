@@ -2,6 +2,7 @@
 
 import io
 import json
+import zlib
 from pathlib import Path
 
 import pikepdf
@@ -9,6 +10,8 @@ import reportlab
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+from reportlab.lib.utils import ImageReader
+from PIL import Image, ImageDraw, PngImagePlugin
 
 ROOT = Path(__file__).parent / "fixtures"
 
@@ -45,6 +48,24 @@ def save_without_flattening(pdf, path):
 
 def main():
     ROOT.mkdir(exist_ok=True)
+    sample = Image.new("RGBA", (60, 40), (255, 0, 0, 128))
+    ImageDraw.Draw(sample).rectangle((30, 0, 59, 39), fill=(0, 80, 200, 255))
+    metadata = PngImagePlugin.PngInfo()
+    metadata.add_text("Comment", "private-fixture-metadata")
+    sample.save(ROOT / "transparent.png", pnginfo=metadata)
+    oriented = Image.new("RGB", (20, 40), (20, 160, 80))
+    ImageDraw.Draw(oriented).rectangle((0, 0, 9, 19), fill=(200, 30, 70))
+    exif = Image.Exif()
+    exif[274] = 6
+    exif[271] = "private-fixture-metadata"
+    oriented.save(ROOT / "oriented.jpg", exif=exif, quality=95)
+    oriented.save(ROOT / "progressive.jpg", progressive=True, quality=95)
+    Image.new("CMYK", (10, 10)).save(ROOT / "cmyk.jpg")
+    Image.new("I;16", (10, 10)).save(ROOT / "sixteen-bit.png")
+    oversized = bytearray((ROOT / "transparent.png").read_bytes())
+    oversized[16:24] = (20_000).to_bytes(4, "big") * 2
+    oversized[29:33] = zlib.crc32(oversized[12:29]).to_bytes(4, "big")
+    (ROOT / "oversized.png").write_bytes(oversized)
     font = Path(reportlab.__file__).parent / "fonts" / "Vera.ttf"
     pdfmetrics.registerFont(TTFont("FixtureVera", str(font)))
     raw = io.BytesIO()
@@ -87,6 +108,73 @@ def main():
     with pikepdf.open(ROOT / "mixed.pdf") as pdf:
         pdf.pages[0].obj.Resources["/FixturePageReference"] = pdf.pages[1].obj
         pdf.save(ROOT / "page-reference.pdf")
+    with pikepdf.open(ROOT / "mixed.pdf") as pdf:
+        pdf.pages[1].obj.Resources = pikepdf.Dictionary(pdf.pages[1].obj.Resources)
+        pdf.pages[1].obj.Resources["/FixturePageReference"] = pdf.pages[0].obj
+        pdf.save(ROOT / "late-page-reference.pdf")
+    with pikepdf.open(ROOT / "mixed.pdf") as pdf:
+        many = pikepdf.Pdf.new()
+        for _ in range(45):
+            many.pages.append(pdf.pages[0])
+        many.save(ROOT / "many-pages.pdf")
+    with pikepdf.open(ROOT / "mixed.pdf") as pdf:
+        pdf.pages[0].obj.MediaBox = pikepdf.Array([0, 0, 2000, 2500])
+        del pdf.pages[1]
+        pdf.save(ROOT / "large-page.pdf")
+    image_raw = io.BytesIO()
+    image_drawing = canvas.Canvas(image_raw, invariant=True, pagesize=(400, 600))
+    image_drawing.setFont("Helvetica", 20)
+    image_drawing.drawString(40, 100, "Local image and standard font")
+    image_drawing.drawImage(
+        ImageReader(Image.new("RGB", (80, 60), (30, 120, 200))),
+        40, 150, width=240, height=180,
+    )
+    image_drawing.save()
+    (ROOT / "images.pdf").write_bytes(image_raw.getvalue())
+    with pikepdf.open(ROOT / "images.pdf") as pdf:
+        image = next(iter(pdf.pages[0].obj.Resources.XObject.values()))
+        encoded = io.BytesIO()
+        Image.new("RGB", (80, 60), (30, 120, 200)).save(encoded, format="JPEG2000")
+        image.write(encoded.getvalue(), filter=pikepdf.Name.JPXDecode)
+        pdf.save(ROOT / "jpeg2000.pdf")
+    with pikepdf.open(ROOT / "images.pdf") as pdf:
+        image = next(iter(pdf.pages[0].obj.Resources.XObject.values()))
+        image.Width = 9000
+        image.Height = 2
+        image.write(zlib.compress(bytes([30, 120, 200]) * 9000 * 2), filter=pikepdf.Name.FlateDecode)
+        pdf.save(ROOT / "wide-image.pdf")
+    with pikepdf.open(ROOT / "images.pdf") as pdf:
+        image = next(iter(pdf.pages[0].obj.Resources.XObject.values()))
+        image.Width = 20_000
+        image.Height = 20_000
+        pdf.save(ROOT / "huge-image.pdf")
+    with pikepdf.open(ROOT / "images.pdf") as pdf:
+        image = next(iter(pdf.pages[0].obj.Resources.XObject.values()))
+        image.Width = image.Height = 3000
+        image.write(zlib.compress(bytes([30, 120, 200]) * 3000 * 3000), filter=pikepdf.Name.FlateDecode)
+        pdf.save(ROOT / "scan.pdf")
+    with pikepdf.Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(400, 400))
+        mask = pdf.make_stream(bytes([0x55, 0xAA]) * (256 * 256 // 16))
+        mask.Type = pikepdf.Name.XObject
+        mask.Subtype = pikepdf.Name.Image
+        mask.Width = mask.Height = 256
+        mask.BitsPerComponent = 1
+        mask.ImageMask = True
+        page.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Mask=mask))
+        page.obj.Contents = pdf.make_stream(
+            b"q 0.1 0.4 0.8 rg 350 0 0 350 10 10 cm /Mask Do Q\n"
+            b"q 0.8 0.2 0.1 rg 350 0 0 350 40 40 cm /Mask Do Q\n"
+        )
+        pdf.save(ROOT / "repeated-mask.pdf")
+    with pikepdf.Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(400, 400))
+        payload = zlib.compress(bytes([30, 120, 200]) * 4001 * 4000)
+        page.obj.Contents = pdf.make_stream(
+            b"q 350 0 0 350 25 25 cm BI /W 4001 /H 4000 /BPC 8 /CS /RGB /F /Fl ID\n"
+            + payload + b"\nEI Q\n"
+        )
+        pdf.save(ROOT / "huge-inline-image.pdf")
     with pikepdf.open(ROOT / "mixed.pdf") as pdf:
         annotation = pdf.make_indirect(
             pikepdf.Dictionary(

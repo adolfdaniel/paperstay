@@ -149,10 +149,10 @@ export function selectPages(value: string, count: number): number[] {
   return [...selected].sort((a, b) => a - b)
 }
 
-export function outputName(value: string): string {
+export function outputName(value: string, fallback = 'merged'): string {
   const cleaned = value.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '_')
     .replace(/^[.\s]+|[.\s]+$/g, '')
     .replace(/\.pdf$/i, '')
     .slice(0, 100)
-  return `${cleaned || 'merged'}.pdf`
+  return `${cleaned || fallback}.pdf`
 }

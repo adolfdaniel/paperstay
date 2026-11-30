@@ -4,10 +4,13 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "prepare:pdfjs": "node scripts/prepare-pdfjs.mjs",
+    "predev": "npm run prepare:pdfjs",
     "dev": "vite",
     "build:wasm": "wasm-pack build crates/pdf-core --target web --out-dir ../../public/wasm --out-name pdf_core --locked",
     "check": "tsc --noEmit",
     "test": "playwright test",
+    "prebuild:web": "npm run prepare:pdfjs",
     "build:web": "npm run check && vite build",
     "build": "npm run build:wasm && npm run build:web",
     "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings",
@@ -17,5 +20,9 @@
     "@playwright/test": "^1.65.1",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "fflate": "0.8.3",
+    "pdfjs-dist": "6.5.438"
   }
 }

@@ -1,8 +1,9 @@
 # Prototype compatibility and engine screening
 
-This is an experimental merge slice, not a release support guarantee. It covers
-part of P0/P1a in [PLAN.md](PLAN.md). P1b's previews, broad feature corpus, measured
-budgets, and final engine/license decisions remain open.
+All scoped tool workflows and explicit offline installation are implemented for
+the experimental supported subset, not a release support guarantee. See
+[PLAN.md](PLAN.md). The broad
+feature corpus, measured budgets, and final engine/license decisions remain open.
 
 ## Engine evidence
 
@@ -26,7 +27,7 @@ an unflattened inheritance fixture with raw-object assertions, bulk typed-byte
 deserialization into Rust, corrected depth accounting, and input-indexed error
 reporting. The corrected fixtures and code are covered by regression checks.
 
-## Current merge matrix
+## Current PDF-to-PDF matrix
 
 | Feature | Behavior | Initial evidence / limitation |
 | --- | --- | --- |
@@ -48,13 +49,67 @@ Inspection is conservative but not complete. Scanning PDF object dictionaries is
 not equivalent to understanding every PDF extension or content-stream behavior.
 No sanitizer, hostile-document safety, or universal fidelity claim is made.
 
+Extraction uses the same Rust page importer with exactly one input, not a new
+engine or a rasterizing fallback. Its one-based ranges use the shared selection
+rules: reject invalid/out-of-bounds ranges, deduplicate overlaps, and retain
+source page order. Browser checks independently compare extracted text, geometry,
+and pixels for cropped/rotated, inherited-resource, and object-stream fixtures.
+The same feature rejections and metadata acknowledgment apply to both tools.
+Switching tools retains original File references and ranges but releases the
+generated output and invalidates acknowledgment. Multiple merge inputs are kept;
+extraction is disabled until all but one are explicitly removed.
+
+Split uses that same importer and exposes a ZIP only when every PDF succeeds.
+The source is parsed/validated once per split job and reused for independent page
+outputs. Archive members are generated unique `page-0001.pdf` names,
+not paths derived from user filenames. Organize has a non-destructive working
+plan; its Rust importer composes relative quarter-turns with effective inherited
+rotation, preserves source crop/geometry, and validates unique selected pages.
+Deleting every page disables export; Restore original pages resets the plan.
+
+## Image tools
+
+Images-to-PDF uses browser decoding followed by white-composited RGB pixels;
+Rust writes fresh image streams and page dictionaries with no source metadata.
+JPEG EXIF orientation and PNG transparency are independently compared against
+Pillow/PDFium output. Image-sized pages use one pixel per PDF point; A4 and Letter
+portrait/landscape fit and center images without cropping.
+
+Supported input is restricted to 8-bit non-interlaced PNG and baseline/progressive
+grayscale/RGB JPEG. ICC-profile images, CMYK JPEG, non-8-bit/interlaced/animated
+PNG, and PNG EXIF are rejected. Header dimensions are checked before browser
+decoding. Aggregate image input is capped at 16 million pixels, with an
+8192-pixel maximum dimension. Decoding/white compositing strips EXIF/text metadata;
+it can change color and is not a guarantee of sanitizer behavior. Conversion
+first checks a known pattern through canvas readback and PNG encode/decode.
+Detected altered or blocked readback (including common browser fingerprinting
+protection) produces an actionable failure. This does not detect every possible
+browser modification to document pixels.
+
+PDF-to-images uses the same local PDF.js module and conservative PDF admission as
+previews, at 72/150/300 DPI (default PNG/150). PNG or lossy JPEG with explicit quality
+is produced on a white canvas using visible crop and rotation. Each rendered page
+is capped at 16 million pixels and 8192 per dimension; only one full page surface
+is retained at a time. Multiple outputs form an atomic ZIP; a single image downloads
+directly. Output/archive bytes are capped at 40 MiB. Searchable text and PDF
+accessibility structure are lost. Complex color-profile fidelity remains unproven.
+
+ZIP generation uses fflate 0.8.3 (MIT), with stored entries to avoid recompressing
+already compressed content. Its license notice is copied into static output.
+This dependency is not used to open user archives.
+
 ## Provisional guards
 
 The browser permits at most 20 inputs and 20 MiB combined. Rust bounds the output
 to 200 pages, input page trees to 200 pages per file, loaded/copied object counts,
 traversal depth, object traversal work, and individual decoded parser streams.
 An output-size check rejects results above 40 MiB after serialization. That check
-is not an allocation ceiling.
+is not an allocation ceiling. Image dictionaries with dimensions above 16 million
+pixels are rejected before preview decoding, including during ordinary inspection.
+Inline images inside content streams are instead checked by PDF.js's matching
+image-size cap. The preview module also observes worker stream errors: this pinned
+PDF.js version can otherwise resolve a partially rendered page after a stream
+error, even with strict error handling enabled.
 
 Each processing job has a 30-second deadline. Success, failure, cancellation, and
 timeout terminate its worker, discarding the WASM high-water allocation. Original
@@ -66,16 +121,85 @@ budgets. The parser can allocate before object-count checks, per-stream bounds
 do not bound aggregate decompression, and workers cannot guarantee survival of
 browser-wide memory exhaustion. Measure those risks before calling P1 complete.
 
+## Local previews
+
+PDF.js 6.5.438 (Apache-2.0) provides previews, not PDF manipulation. Its matching
+parser worker is bundled inline. Build preparation copies the versioned CMaps,
+standard fonts, JPEG2000/JBIG2 decoder binaries, and their license notices into
+static output. Those assets are prepared in memory before file selection; a
+memory-backed binary data factory serves document-time requests. Worker fetching
+is disabled, and decoder fallback imports cannot resolve to HTTP locations.
+
+The additional PDF.js image decoders are library-provided WASM, not safe Rust.
+Their bundled notices are distributed with their assets. This does not change
+the Rust merge implementation or complete the transitive dependency review.
+
+Only one document is open in the preview module at a time, with one render in
+flight. The grid observes visible page cards, keeps at most 12 thumbnail canvases
+(160 pixels on their longest edge), and releases evicted surfaces. Opening a page
+uses a separate surface capped at 1400 pixels on the longest edge and 2 million
+pixels total. It does not change page selection.
+
+Internal scratch canvases have an aggregate 24-million-pixel budget and bounded
+dimensions, allowing a supported source image and its downscaling intermediates.
+These guards are not a cap on all PDF.js decoded images, font data,
+parser objects, browser allocations, or total process memory. Image stream
+metadata checks cannot establish the safety of every codec payload.
+
+Loading/rendering have 30-second deadlines. Closing, switching, removal, clear,
+or starting another processing operation cancels previews. Cleanup first requests
+normal PDF.js destruction, with a 250 ms worker-termination fallback if it cannot
+finish; retained canvas surfaces are cleared immediately. Font outlines are
+rendered without installing document fonts into the page.
+
+Known preview failures block export of that input until removal/re-addition.
+An image that needs an unsupported scratch surface is an error, not a knowingly
+blank "successful" preview. Success still does not prove universal fidelity.
+ICC color management follows PDF.js's non-worker-fetch fallback behavior; visual
+previews are not a color-proofing tool. No interactive viewer, PDF scripting,
+annotation links, or sandbox scripting engine is enabled.
+
+Chromium checks compare rendered previews against independent PDFium output for
+rotation/crop, inheritance, embedded fonts, standard fonts, RGB images, and a
+JPEG2000 image. Appearance comparisons allow small renderer/antialiasing
+differences and reject blank output. Privacy checks exercise these paths with
+network access disabled after preparation. JBIG2, complex color/transparency,
+and cross-browser visual coverage remain incomplete.
+
+A complementary preview review used `claude-opus-5.5`. Its findings led to live
+scratch accounting for reused stencil masks, enough scratch space for supported
+scans, and the inline-image cap. Regression work also exposed the PDF.js partial
+render error behavior described above. Checks now cover repeated mask renders,
+a nine-megapixel scan, oversized inline images, render deadlines, stalled worker
+destruction, and assets absent from the prepared in-memory map.
+
 ## Evidence and remaining gates
 
-Native tests and real Chromium-worker tests exercise the initial synthetic
+Native tests and real browser-worker tests exercise the initial synthetic
 corpus. The browser test downloads actual WASM output and checks it with QPDF
 through pikepdf and PDFium, not the writer/parser that produced it. It also checks
-one offline-after-preparation operation and browser storage/network behavior.
-That is not an installable offline app or cross-browser release certification.
+every tool after an offline reload and unchanged application-cache inventory.
+Offline installation verifies a complete versioned SHA-256 asset allowlist,
+waits for old tabs to close before activating updates, and provides explicit
+repair after eviction; no document assets are cached. Root/subpath deployment,
+restrictive CSP, interrupted installs, corrupt/missing entries, whole-cache loss,
+and two-tab waiting-worker lifecycles have focused browser coverage.
+
+A complementary remaining-feature review used `claude-opus-5.5` and reported no
+blocking findings. Its recommendations led to isolating root-scope navigation
+from unrelated pages, documenting browser-managed update staging, parsing a split
+source once per job, and checking canvas readback before conversion. Regressions
+also cover unrelated pages' scripts and ignoring unrelated worker installations.
+The install-prompt check simulates the browser event; actual OS installation and
+standalone launching remain manual verification gates.
+
+The remaining-tool corpus passes Chromium and automated WebKit; WebKit automation
+is not Safari certification. Firefox automation could not launch on this machine
+("Could not find profile folder") even with a project-local temporary directory;
+Firefox and manual desktop browser/accessibility verification remain release gates.
 
 Before passing the engine gate: complete the feature corpus (especially forms,
 signatures, layers, tags, attachments, images and complex fonts), evaluate losses
-per operation, add previews, measure browser resources, and resolve dependency
+per operation, measure browser resources, and resolve dependency
 obligations. If the owned copier would require broad PDF semantics to meet the
 contract, stop expanding it and evaluate the approved JavaScript fallback.

@@ -2,10 +2,23 @@
 
 A local-first, open-source PDF toolkit in development.
 
-This repository contains an experimental local PDF merge workflow backed by
-Rust/WASM. Add simple PDFs, select page ranges, change file order, and download
-the merged result. It is not a general-purpose PDF editor and does **not** support
-previews or offline installation yet. The product scope and privacy requirements are in
+This repository contains an experimental local PDF toolkit. Select a tool, add
+supported files, configure the working plan, and download the result.
+
+| Tool | Output |
+| --- | --- |
+| Merge | One PDF in the visible file order |
+| Extract | Selected pages in one PDF |
+| Split | Selected pages as individual PDFs in one ZIP |
+| Organize | One PDF with reordered, deleted, or relatively rotated pages |
+| Images to PDF | JPEG/PNG images fitted to image-sized, A4, or Letter pages |
+| PDF to images | PNG/JPEG at 72, 150, or 300 DPI; multiple pages in one ZIP |
+
+Ranges deduplicate overlaps and retain source page order. Organize has keyboard
+buttons for page order, deletion, rotation, and restoring the original plan.
+Open "Preview pages" for lazy thumbnails and a larger view of the **source**,
+not the exported result. Offline installation is explicit; see below.
+The product scope and privacy requirements are in
 [SPEC.md](SPEC.md). The delivery sequence, acceptance gates, and independent
 review disposition are in [PLAN.md](PLAN.md).
 
@@ -15,7 +28,7 @@ copy of an important document.
 
 ## Prerequisites
 
-- Node.js compatible with the installed Vite release (22.12+ on the Node 22 line).
+- Node.js compatible with Vite and PDF.js (22.13+ on the Node 22 line).
 - npm.
 - Rust installed using [rustup](https://rustup.rs/). The repository toolchain file
   requests stable Rust, the WASM target, rustfmt, and Clippy.
@@ -73,24 +86,91 @@ development-only: QPDF through pikepdf checks structure, and PDFium independentl
 compares output text, geometry, and pixels to the selected source pages.
 
 The browser tests use the production build and cover worker startup, missing
-engine assets, merge fidelity, rejection, cancellation/retry, and the absence of
-HTTP requests or persistent browser state during the exercised local workflow.
-They run a merge with networking disabled after engine preparation. This is not
-proof that future tools or untested documents have equivalent behavior.
+engine assets, merge/extraction fidelity, rejection, cancellation/retry, lazy thumbnails,
+preview appearance, rendering limits, image conversions, archives, and cleanup.
+Offline tests prepare the application, reload without networking, complete every
+tool, and compare the application-cache inventory before/after document work.
+They also check interrupted installation, eviction/repair, cache integrity, and
+waiting replacement workers with two active tabs. This is not proof
+that future tools or untested documents have equivalent behavior.
 
 `npm test` uses `.toolchains/pdf-tests/bin/python` when present. Override
 `PDF_TEST_PYTHON` when using a different Python environment. Build before running
 browser tests. CI installs its own dependencies and generates fixtures from
 source; it does not depend on this machine's toolchain directory.
 
+If your own preview occupies port 4173, use `PDF_TEST_PORT=4187 npm test`; tests
+start their own production server rather than taking over an existing process.
+The subpath-specific check runs separately against its matching build:
+
+```sh
+LOCAL_PDF_BASE=/tools/pdf/ npm run build:web
+LOCAL_PDF_BASE=/tools/pdf/ PDF_TEST_PORT=4187 npm test -- tests/deployment.spec.ts -g 'configured subpath'
+npm run build:web
+```
+
+## Offline installation and deployment
+
+Use the production build (`npm run build`, then `npm run preview`), on localhost
+or HTTPS. Before adding files, choose **Prepare offline**, wait for verification,
+then reload once to enable offline navigation. Development mode does not install
+a service worker. Where supported, **Install app** opens the browser's installation
+prompt after preparation. Other browsers can use their menu: Safari offers
+Add to Dock on desktop or Add to Home Screen on iOS.
+
+Only the immutable application allowlist is cached, including WASM, PDF.js auxiliary
+assets, icons, and license notices. Every entry is SHA-256 verified before a version
+becomes ready; partial installations are discarded. Document bytes, names, page
+plans, thumbnails, and results are never added to application caches. Required
+assets are checked locally before document jobs; missing/corrupt caches block
+the operation without a network fallback.
+
+Clear the session and choose **Prepare offline** to explicitly check/download
+updates or repair evicted assets. Updates wait until all old-version tabs close;
+the app never forces a reload or worker takeover during a session. If the entire
+cache has gone, navigation shows an explicit **Repair offline application**
+action, which needs connectivity. Browser-initiated worker update checks can also
+discover and stage a complete application update automatically; activation still
+waits for old tabs to close. These requests contain no document-derived data.
+
 Deploy `dist/` as static files. Serve `.wasm` files as `application/wasm` and
 JavaScript as JavaScript. The engine is downloaded from the same origin at startup,
 before files can be selected. Workers are inline, generated bindings use a local
-blob URL, and a compiled WASM module is passed to a fresh worker for every job;
-document operations do not need to fetch their engine assets. Host CSP must permit
-the required local blob workers/modules and WASM compilation. A reviewed deployment
-header policy and subpath coverage are still pending. Generated
-bindings in `public/wasm/` and compiled output are not committed.
+blob URL, and a compiled WASM module is passed to a fresh worker for every job.
+PDF.js and its parser worker are bundled; versioned CMaps, standard fonts, and
+image decoder binaries are copied from the installed package before `dev` or
+`build:web` and prepared in memory before file selection is enabled. Its binary
+data factory reads that memory rather than fetching resources during rendering.
+This intentionally increases the initial download; there is no document-operation
+asset-download fallback.
+
+Host CSP must permit the required local blob workers/modules and WASM compilation.
+Use [the header example](scripts/static-headers.example), adapted to your host.
+The policy is exercised in browser automation. For a subpath, build with
+`LOCAL_PDF_BASE=/tools/pdf/ npm run build` and serve `dist/` at that exact path.
+Root and subpath offline deployment are covered separately. Serve `sw.js` with
+`Cache-Control: no-cache`, and never rewrite missing assets to HTML. Generated
+bindings in `public/wasm/`, PDF.js assets, and compiled output are not committed.
+
+## Privacy and limitations
+
+No document-processing server, upload fallback, account system, telemetry, or
+third-party runtime scripts are included. Your hosting provider can still log
+ordinary asset requests, IP addresses, and request metadata. Hosted use requires
+trust in delivered code; self-hosting an independently built copy is an alternative.
+Browser storage may be evicted. Clearing a session releases references, canvases,
+workers, and output URLs; it does not guarantee physical memory erasure.
+
+Image input accepts 8-bit non-interlaced PNG and baseline/progressive grayscale/RGB
+JPEG. CMYK, ICC profiles, animated PNG, PNG EXIF, and unsupported variants are
+rejected. Browser decoding honors JPEG EXIF orientation; conversion to RGB
+composites transparency on white and strips source metadata. Color conversion or
+JPEG decoding can affect appearance. Image-sized pages use **1 pixel = 1 PDF point**,
+not guessed print DPI. PDF-to-image export loses searchable text/accessibility
+structure, and is not color proofing or a sanitization tool.
+Conversion checks for blocked or altered canvas readback and fails with an
+actionable message when detected. These checks do not detect every possible
+browser modification to document pixels.
 
 ## Project layout
 
@@ -98,6 +178,9 @@ bindings in `public/wasm/` and compiled output are not committed.
 src/                  Browser application and worker
 crates/pdf-core/      Rust crate exported to WebAssembly
 public/wasm/          Generated bindings and WASM (ignored)
+public/pdfjs/         Versioned PDF.js assets and notices (generated, ignored)
+public/notices/       Archive dependency license notice (generated, ignored)
+scripts/              Build-time preparation of local assets
 tests/                Browser tests, fixture generator, independent validation
 COMPATIBILITY.md      Prototype support matrix and outstanding engine gates
 SPEC.md               Product and technical specification
@@ -113,7 +196,19 @@ synthetic merge corpus. It provides low-level PDF objects, not a complete
 graph-aware page importer; this project owns the limited copier and inspector.
 This is screening evidence, not the final engine decision.
 
-The broader fidelity corpus, previews, measured cross-browser resource budgets,
-dependency-license review, other tools, and offline support remain pending as
+Local previews are visual only: opening a page does not change the merge
+or extraction selection. A preview failure blocks export of that input until it is removed and
+added again; preview success does not imply support for every document feature.
+Closing previews, switching inputs, removing a file, or clearing the session
+cancels rendering and releases its worker and canvas surfaces.
+
+Tool changes keep inputs and working plans but discard the previous output and
+require a fresh acknowledgment. Extract, Split, Organize, and PDF-to-images need
+exactly one PDF: remove extra/incompatible inputs explicitly. PDF-to-PDF work and
+image-PDF assembly use Rust; PDF rendering/browser image decoding and ZIP packaging
+use JavaScript. No new native PDF engine or silent rasterizing fallback is used.
+
+The broader fidelity corpus, measured cross-browser resource budgets,
+dependency-license review, manual accessibility/browser checks, and release evidence remain pending as
 described in the spec. No application license has been selected yet; do not assume
 permission for redistribution until one is added.

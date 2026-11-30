@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: In progress. An initial P0/P1a slice is implemented; see
+Status: Experimental workflows implemented through P3/P4 and P5 offline installation; see
 [COMPATIBILITY.md](COMPATIBILITY.md) for evidence and outstanding gates.
 
 Source of truth: [SPEC.md](SPEC.md). This plan sequences implementation without
@@ -15,7 +15,19 @@ There is no PDF engine, session model, document tool, or offline installation ye
 
 That paragraph describes the original planning baseline. Implementation now adds
 a conservative lopdf-backed merge workflow, synthetic fixtures, CI configuration,
-and worker/browser checks. It does not close the complete engine decision gate.
+and worker/browser checks. Local PDF.js previews, lazy thumbnails, and bounded
+canvas/worker cleanup have since been added. This does not close the complete
+engine decision gate.
+
+Merge, Extract, Split-to-ZIP, Organize, both image conversion directions, and explicit
+verified offline installation now have end-to-end workflows. PDF-to-PDF and image
+PDF assembly reuse Rust; local browser decoding/rendering and JavaScript ZIP
+packaging are explicit. The PWA includes an install manifest, icons, and a
+browser installation prompt where supported. Root/subpath offline deployment and restrictive headers
+have focused automation. This is an experimental supported-document implementation,
+not closure of P0/P1/P2's pending fidelity, licensing, or measured-resource gates.
+P6's manual accessibility, full browser corpus, license choice, and public release
+evidence remain open.
 
 Keep the current vanilla TypeScript UI for the first working workflow. Revisit
 that choice only if concrete UI complexity justifies a framework migration.

@@ -63,7 +63,8 @@ label {
 }
 
 input[type='text'],
-input[type='file'] {
+input[type='file'],
+select {
   box-sizing: border-box;
   max-width: 100%;
   padding: 0.6rem;
@@ -117,4 +118,73 @@ button:not(:disabled) {
 
 [hidden] {
   display: none !important;
+}
+
+.preview-panel {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid #becdc2;
+  border-radius: 0.5rem;
+}
+
+.preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.thumbnail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  align-content: start;
+  gap: 0.75rem;
+  max-height: 320px;
+  overflow: auto;
+  padding: 0.5rem;
+}
+
+.thumbnail {
+  min-width: 0;
+  padding: 0.5rem;
+}
+
+.thumbnail-surface {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 170px;
+  overflow: hidden;
+  margin-bottom: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.thumbnail canvas {
+  max-width: 100%;
+  max-height: 160px;
+  object-fit: contain;
+}
+
+dialog {
+  box-sizing: border-box;
+  width: min(95vw, 1000px);
+  max-height: 95vh;
+  overflow: auto;
+  border: 1px solid #4a6056;
+  border-radius: 0.5rem;
+  padding: 1.5rem;
+  color: #172f29;
+  background: #f4f6f1;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+#page-preview-surface canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem auto 0;
 }

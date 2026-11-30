@@ -29,3 +29,8 @@ jobs:
       - run: npm test
         env:
           PDF_TEST_PYTHON: python
+      - name: Check subpath offline deployment
+        run: npm run build:web && npm test -- tests/deployment.spec.ts -g 'configured subpath'
+        env:
+          LOCAL_PDF_BASE: /tools/pdf/
+          PDF_TEST_PYTHON: python

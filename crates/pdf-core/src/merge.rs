@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use lopdf::{dictionary, Dictionary, Document, LoadOptions, Object, ObjectId, Stream};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub const MAX_INPUT_BYTES: usize = 20 * 1024 * 1024;
 pub const MAX_PAGES: usize = 200;
@@ -152,6 +152,33 @@ fn load(bytes: &[u8]) -> Result<Document> {
     )?;
     let mut budget = 500_000;
     for obj in doc.objects.values() {
+        if let Object::Stream(stream) = obj {
+            if stream
+                .dict
+                .get(b"Subtype")
+                .ok()
+                .and_then(|value| resolve(&doc, value).ok())
+                .and_then(|value| value.as_name().ok())
+                == Some(b"Image")
+            {
+                let size = |key| -> Result<i64> {
+                    resolve(&doc, stream.dict.get(key).map_err(|_| Failure::Invalid)?)?
+                        .as_i64()
+                        .map_err(|_| Failure::Invalid)
+                };
+                let width = size(b"Width")?;
+                let height = size(b"Height")?;
+                if width <= 0 || height <= 0 {
+                    return Err(Failure::Invalid);
+                }
+                if width
+                    .checked_mul(height)
+                    .is_none_or(|pixels| pixels > 16_000_000)
+                {
+                    return Err(Failure::Limit);
+                }
+            }
+        }
         check_object(obj, 0, &mut budget)?;
     }
     Ok(doc)
@@ -405,6 +432,92 @@ impl Copier<'_> {
     }
 }
 
+#[derive(Deserialize)]
+pub struct PageSelection {
+    pub page: u32,
+    pub rotation: u16,
+}
+
+fn append_pages(
+    source: &Document,
+    source_pages: &[Page],
+    selection: impl ExactSizeIterator<Item = (u32, Option<u16>)>,
+    output: &mut Document,
+    root: ObjectId,
+    kids: &mut Vec<Object>,
+) -> Result<()> {
+    if selection.len() == 0 || selection.len() > MAX_PAGES {
+        return Err(Failure::Selection);
+    }
+    let mut seen = HashSet::new();
+    let mut copier = Copier {
+        source,
+        output,
+        mapped: BTreeMap::new(),
+        page_ids: source_pages.iter().map(|page| page.id).collect(),
+        budget: 500_000,
+    };
+    for (number, rotation) in selection {
+        if number == 0 || !seen.insert(number) {
+            return Err(Failure::Selection);
+        }
+        let page = source_pages
+            .get((number - 1) as usize)
+            .ok_or(Failure::Selection)?;
+        let rotation = rotation
+            .map(|rotation| {
+                if ![0, 90, 180, 270].contains(&rotation) {
+                    return Err(Failure::Selection);
+                }
+                let source_rotation = match page.dict.get(b"Rotate") {
+                    Ok(value) => resolve(source, value)?
+                        .as_i64()
+                        .map_err(|_| Failure::Invalid)?,
+                    Err(_) => 0,
+                };
+                Ok((source_rotation.rem_euclid(360) + i64::from(rotation)) % 360)
+            })
+            .transpose()?;
+        let mut dict = copier.copy_dict(&page.dict, 0)?;
+        if let Some(rotation) = rotation {
+            dict.set("Rotate", rotation);
+        }
+        dict.set("Parent", root);
+        kids.push(Object::Reference(copier.output.add_object(dict)));
+        if kids.len() > MAX_PAGES {
+            return Err(Failure::Limit);
+        }
+    }
+    Ok(())
+}
+
+pub fn organize(
+    bytes: &[u8],
+    plan: Option<&[PageSelection]>,
+) -> std::result::Result<Vec<u8>, MergeFailure> {
+    let organize = || -> Result<Vec<u8>> {
+        let source = load(bytes)?;
+        let source_pages = pages(&source)?;
+        let plan = plan.ok_or(Failure::Selection)?;
+        let mut output = Document::with_version("1.7");
+        let root = output.new_object_id();
+        let mut kids = Vec::new();
+        append_pages(
+            &source,
+            &source_pages,
+            plan.iter().map(|entry| (entry.page, Some(entry.rotation))),
+            &mut output,
+            root,
+            &mut kids,
+        )?;
+        finish(output, root, kids)
+    };
+    organize().map_err(|code| MergeFailure {
+        code,
+        input_index: Some(0),
+    })
+}
+
 pub fn merge(
     inputs: &[Vec<u8>],
     selections: &[Vec<u32>],
@@ -422,38 +535,70 @@ pub fn merge(
         let mut append = || -> Result<()> {
             let source = load(bytes)?;
             let source_pages = pages(&source)?;
-            if selection.is_empty() || selection.len() > MAX_PAGES {
-                return Err(Failure::Selection);
-            }
-            let mut seen = HashSet::new();
-            let mut copier = Copier {
-                source: &source,
-                output: &mut output,
-                mapped: BTreeMap::new(),
-                page_ids: source_pages.iter().map(|page| page.id).collect(),
-                budget: 500_000,
-            };
-            for number in selection {
-                if *number == 0 || !seen.insert(number) {
-                    return Err(Failure::Selection);
-                }
-                let page = source_pages
-                    .get((*number - 1) as usize)
-                    .ok_or(Failure::Selection)?;
-                let mut dict = copier.copy_dict(&page.dict, 0)?;
-                dict.set("Parent", root);
-                kids.push(Object::Reference(copier.output.add_object(dict)));
-                if kids.len() > MAX_PAGES {
-                    return Err(Failure::Limit);
-                }
-            }
-            Ok(())
+            append_pages(
+                &source,
+                &source_pages,
+                selection.iter().map(|number| (*number, None)),
+                &mut output,
+                root,
+                &mut kids,
+            )
         };
         append().map_err(|code| MergeFailure {
             code,
             input_index: Some(index),
         })?;
     }
+    finish(output, root, kids).map_err(Into::into)
+}
+
+pub fn split(
+    bytes: &[u8],
+    selection: Option<&[u32]>,
+) -> std::result::Result<Vec<Vec<u8>>, MergeFailure> {
+    let split = || -> Result<Vec<Vec<u8>>> {
+        let source = load(bytes)?;
+        let source_pages = pages(&source)?;
+        let selection = selection.ok_or(Failure::Selection)?;
+        let mut seen = HashSet::new();
+        if selection.is_empty()
+            || selection.len() > MAX_PAGES
+            || selection.iter().any(|page| {
+                *page == 0 || *page as usize > source_pages.len() || !seen.insert(*page)
+            })
+        {
+            return Err(Failure::Selection);
+        }
+        let mut parts = Vec::new();
+        let mut total = 0;
+        for page in selection {
+            let mut output = Document::with_version("1.7");
+            let root = output.new_object_id();
+            let mut kids = Vec::new();
+            append_pages(
+                &source,
+                &source_pages,
+                std::iter::once((*page, None)),
+                &mut output,
+                root,
+                &mut kids,
+            )?;
+            let bytes = finish(output, root, kids)?;
+            total += bytes.len();
+            if total > MAX_OUTPUT_BYTES {
+                return Err(Failure::Limit);
+            }
+            parts.push(bytes);
+        }
+        Ok(parts)
+    };
+    split().map_err(|code| MergeFailure {
+        code,
+        input_index: Some(0),
+    })
+}
+
+pub(crate) fn finish(mut output: Document, root: ObjectId, kids: Vec<Object>) -> Result<Vec<u8>> {
     output.objects.insert(
         root,
         dictionary! {
@@ -468,7 +613,7 @@ pub fn merge(
     let mut bytes = Vec::new();
     output.save_to(&mut bytes).map_err(|_| Failure::Invalid)?;
     if bytes.len() > MAX_OUTPUT_BYTES {
-        return Err(Failure::Limit.into());
+        return Err(Failure::Limit);
     }
     Ok(bytes)
 }
@@ -542,9 +687,35 @@ mod tests {
                 Some(Failure::Selection)
             );
         }
+
         assert_eq!(
             inspect(&vec![0; MAX_INPUT_BYTES + 1]).err(),
             Some(Failure::Limit)
+        );
+    }
+
+    #[test]
+    fn splits_selected_pages_atomically_and_rejects_bad_selections() {
+        let input = fixture("inherited.pdf");
+        let parts = split(&input, Some(&[2, 1])).unwrap();
+        assert_eq!(parts.len(), 2);
+        for part in parts {
+            let doc = Document::load_mem(&part).unwrap();
+            let output = pages(&doc).unwrap();
+            assert_eq!(output.len(), 1);
+            assert_eq!(output[0].dict.get(b"Rotate").unwrap().as_i64().unwrap(), 90);
+        }
+        for selection in [vec![], vec![0], vec![3], vec![1, 1]] {
+            assert_eq!(
+                split(&input, Some(&selection)).unwrap_err().code,
+                Failure::Selection
+            );
+        }
+        assert_eq!(
+            split(&fixture("late-page-reference.pdf"), Some(&[1, 2]))
+                .unwrap_err()
+                .code,
+            Failure::Unsupported
         );
     }
 
@@ -595,5 +766,126 @@ mod tests {
             budget: 500_000,
         };
         assert_eq!(copier.copy(&object, 0).unwrap(), object);
+    }
+
+    #[test]
+    fn limits_decoded_image_dimensions_before_preview() {
+        assert_eq!(inspect(&fixture("images.pdf")).unwrap().pages, 1);
+        assert_eq!(
+            inspect(&fixture("huge-image.pdf")).err(),
+            Some(Failure::Limit)
+        );
+    }
+
+    #[test]
+    fn organizes_order_deletion_and_relative_inherited_rotation() {
+        let bytes = fixture("inherited.pdf");
+        let plan = [
+            PageSelection {
+                page: 2,
+                rotation: 270,
+            },
+            PageSelection {
+                page: 1,
+                rotation: 180,
+            },
+        ];
+        let output = organize(&bytes, Some(&plan)).unwrap();
+        let doc = Document::load_mem(&output).unwrap();
+        let output_pages = pages(&doc).unwrap();
+        assert_eq!(
+            output_pages[0]
+                .dict
+                .get(b"Rotate")
+                .unwrap()
+                .as_i64()
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            output_pages[1]
+                .dict
+                .get(b"Rotate")
+                .unwrap()
+                .as_i64()
+                .unwrap(),
+            270
+        );
+        let source = load(&bytes).unwrap();
+        assert_eq!(
+            doc.get_page_content(output_pages[0].id),
+            source.get_page_content(source.get_pages()[&2])
+        );
+        assert!(doc.extract_text(&[2]).unwrap().contains("Ωπ"));
+        let deleted = organize(&bytes, Some(&plan[..1])).unwrap();
+        let deleted = Document::load_mem(&deleted).unwrap();
+        assert_eq!(deleted.get_pages().len(), 1);
+        assert_eq!(
+            deleted.get_page_content(deleted.get_pages()[&1]),
+            source.get_page_content(source.get_pages()[&2])
+        );
+    }
+
+    #[test]
+    fn normalizes_indirect_negative_rotation_without_overflow() {
+        let mut doc = load(&fixture("mixed.pdf")).unwrap();
+        let first = doc.get_pages()[&1];
+        for (rotation, expected) in [(-450, 180), (i64::MAX - 7, 270)] {
+            let rotate_id = doc.add_object(Object::Integer(rotation));
+            doc.get_dictionary_mut(first)
+                .unwrap()
+                .set("Rotate", rotate_id);
+            let mut bytes = Vec::new();
+            doc.save_to(&mut bytes).unwrap();
+            let output = organize(
+                &bytes,
+                Some(&[PageSelection {
+                    page: 1,
+                    rotation: 270,
+                }]),
+            )
+            .unwrap();
+            let output = load(&output).unwrap();
+            assert_eq!(
+                pages(&output).unwrap()[0]
+                    .dict
+                    .get(b"Rotate")
+                    .unwrap()
+                    .as_i64()
+                    .unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_organize_plans_but_always_checks_the_source() {
+        for plan in [
+            None,
+            Some(vec![]),
+            Some(vec![(0, 0)]),
+            Some(vec![(3, 0)]),
+            Some(vec![(1, 0), (1, 90)]),
+            Some(vec![(1, 360)]),
+            Some(vec![(1, 45)]),
+        ] {
+            let plan = plan.map(|plan| {
+                plan.into_iter()
+                    .map(|(page, rotation)| PageSelection { page, rotation })
+                    .collect::<Vec<_>>()
+            });
+            let error = organize(&fixture("mixed.pdf"), plan.as_deref()).unwrap_err();
+            assert_eq!(error.code, Failure::Selection);
+            assert_eq!(error.input_index, Some(0));
+        }
+        for (name, code) in [
+            ("linked.pdf", Failure::Unsupported),
+            ("malformed.pdf", Failure::Invalid),
+            ("empty-password.pdf", Failure::Encrypted),
+        ] {
+            let error = organize(&fixture(name), None).unwrap_err();
+            assert_eq!(error.code, code);
+            assert_eq!(error.input_index, Some(0));
+        }
     }
 }

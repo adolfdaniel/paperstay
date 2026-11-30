@@ -26,6 +26,10 @@ dist-ssr
 # Rust build products and generated browser bindings
 /target/
 /public/wasm/
+/public/pdfjs/
+/public/notices/
+/tests/fixtures/*.png
+/tests/fixtures/*.jpg
 /.toolchains/
 /playwright-report/
 /test-results/
