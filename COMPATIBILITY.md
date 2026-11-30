@@ -138,7 +138,22 @@ Only one document is open in the preview module at a time, with one render in
 flight. The grid observes visible page cards, keeps at most 12 thumbnail canvases
 (160 pixels on their longest edge), and releases evicted surfaces. Opening a page
 uses a separate surface capped at 1400 pixels on the longest edge and 2 million
-pixels total. It does not change page selection.
+pixels total. Opening that larger source view does not change page selection.
+
+Thumbnail checkboxes edit the shared one-based range selection for merge,
+extraction, splitting, and raster export. Organize thumbnails follow the working
+plan, show its relative rotations, and provide pointer/touch drag handles plus
+keyboard-accessible move, rotate, and delete buttons. Larger views remain original
+source views. Edits invalidate stale downloads and acknowledgments; deleted
+thumbnail surfaces are released, and restoring pages preserves lazy rendering.
+
+An interactive-preview review used `claude-opus-5.5` and found no blockers. Its
+usability recommendations led to a viewport-relative grid height, drag
+autoscrolling beyond grid edges, same-card keyboard focus after boundary moves,
+and compact range text. Focused Chromium/WebKit checks cover selection/range
+sync, independent extracted/organized PDF comparisons, drag cancellation,
+deletion/restoration, and dialog focus return. Chromium touch-protocol checks
+also exercise narrow-screen autoscroll; these are not physical-device certification.
 
 Internal scratch canvases have an aggregate 24-million-pixel budget and bounded
 dimensions, allowing a supported source image and its downscaling intermediates.

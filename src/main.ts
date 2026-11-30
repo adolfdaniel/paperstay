@@ -11,6 +11,7 @@ import {
 import type { Processor } from './processing'
 import { PreviewError, preparePreviews } from './preview-engine'
 import { Previews } from './previews'
+import type { PreviewEditing } from './previews'
 import { imagePixels, inspectImages, rasterize } from './image-tools'
 import { initOffline, OfflineError } from './offline'
 
@@ -143,6 +144,39 @@ function invalidate(): void {
   discardOutput()
 }
 
+function pageRange(pages: number[]): string {
+  const ranges: string[] = []
+  for (let first = 0; first < pages.length;) {
+    let last = first
+    while (last + 1 < pages.length && pages[last + 1] === pages[last] + 1) last++
+    ranges.push(first === last ? String(pages[first]) : `${pages[first]}-${pages[last]}`)
+    first = last + 1
+  }
+  return ranges.join(', ')
+}
+
+function previewEditing(input: Input): PreviewEditing {
+  if (tool.value === 'organize') {
+    return { kind: 'organize', pages: input.plan, change: (pages) => {
+      if (operation || !inputs.includes(input)) return
+      input.plan = pages
+      invalidate()
+      status.textContent = `Working plan updated: ${pages.length} pages. Review the page order and rotations before exporting.`
+      render()
+    } }
+  }
+  let selected: number[] | undefined
+  try { selected = input.range.trim() ? selectPages(input.range, input.pages) : [] } catch { selected = undefined }
+  return { kind: 'select', selected, change: (pages) => {
+    if (operation || !inputs.includes(input)) return
+    input.range = pageRange(pages)
+    element<HTMLInputElement>(`range-${input.id}`).value = input.range
+    invalidate()
+    status.textContent = `Page selection updated: ${pages.length} pages. Review and acknowledge before exporting.`
+    update()
+  } }
+}
+
 function update(): void {
   const busy = Boolean(operation)
   const config = current()
@@ -183,6 +217,8 @@ function update(): void {
     .forEach((control) => { control.disabled = busy })
   list.querySelectorAll<HTMLButtonElement>('[data-edge="true"]')
     .forEach((button) => { button.disabled = true })
+  const previewInput = inputs.find((input) => input.id === previews?.activeId)
+  if (previewInput) previews?.sync(previewInput.id, previewEditing(previewInput))
   offline?.refresh()
 }
 
@@ -217,7 +253,7 @@ function render(focusId?: string): void {
       void (async () => {
         try {
           await offline?.beforeJob()
-          if (!operation && inputs.includes(input)) await previews?.show(input)
+          if (!operation && inputs.includes(input)) await previews?.show(input, previewEditing(input))
         } catch (error) {
           status.textContent = explain(error)
         }

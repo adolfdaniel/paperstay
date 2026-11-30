@@ -19,7 +19,7 @@ test('the documented restrictive policy permits real local WASM and PDF.js worke
   await expect(page.locator('#documents > li')).toHaveCount(1)
   await page.getByRole('button', { name: 'Preview pages: mixed.pdf', exact: true }).click()
   await expect(page.locator('#thumbnail-grid canvas').first()).toBeVisible()
-  await page.getByRole('checkbox').check()
+  await page.locator('#acknowledge').check()
   await page.getByRole('button', { name: 'Merge selected pages', exact: true }).click()
   await expect(page.locator('#download')).toBeVisible()
 })

@@ -14,10 +14,16 @@ supported files, configure the working plan, and download the result.
 | Images to PDF | JPEG/PNG images fitted to image-sized, A4, or Letter pages |
 | PDF to images | PNG/JPEG at 72, 150, or 300 DPI; multiple pages in one ZIP |
 
-Ranges deduplicate overlaps and retain source page order. Organize has keyboard
-buttons for page order, deletion, rotation, and restoring the original plan.
-Open "Preview pages" for lazy thumbnails and a larger view of the **source**,
-not the exported result. Offline installation is explicit; see below.
+Ranges deduplicate overlaps and retain source page order. Open **Preview pages**
+to check pages for Merge, Extract, Split, or PDF-to-images; checkboxes and range
+fields stay in sync. **Select all pages** and **Clear page selection** help with
+longer files. In **Organize**, drag thumbnail handles with a mouse or touch to
+reorder, or use keyboard-accessible move buttons. Rotate or delete pages directly
+on their cards; restore the original plan from the file list.
+
+Thumbnails reflect working rotations in Organize. Opening a larger view shows the
+original **source** page, not an exported result, and does not change selection.
+Offline installation is explicit; see below.
 The product scope and privacy requirements are in
 [SPEC.md](SPEC.md). The delivery sequence, acceptance gates, and independent
 review disposition are in [PLAN.md](PLAN.md).
@@ -196,8 +202,9 @@ synthetic merge corpus. It provides low-level PDF objects, not a complete
 graph-aware page importer; this project owns the limited copier and inspector.
 This is screening evidence, not the final engine decision.
 
-Local previews are visual only: opening a page does not change the merge
-or extraction selection. A preview failure blocks export of that input until it is removed and
+Opening a larger source preview does not change page selection. Selection or
+working-plan edits discard stale output and require acknowledgment again.
+A preview failure blocks export of that input until it is removed and
 added again; preview success does not imply support for every document feature.
 Closing previews, switching inputs, removing a file, or clearing the session
 cancels rendering and releases its worker and canvas surfaces.
