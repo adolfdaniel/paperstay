@@ -113,7 +113,7 @@ function navigationRecovery() {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Repair Local PDF offline application</title>
+  <title>Repair Paperstay offline application</title>
 </head>
 <body>
   <main>
@@ -130,7 +130,7 @@ function navigationRecovery() {
       if (button.disabled) return;
       const worker = navigator.serviceWorker.controller;
       if (!worker) {
-        status.textContent = 'No application worker is controlling this page. Close all Local PDF tabs, then reopen while connected.';
+        status.textContent = 'No application worker is controlling this page. Close all Paperstay tabs, then reopen while connected.';
         return;
       }
       button.disabled = true;
@@ -140,7 +140,7 @@ function navigationRecovery() {
         clearTimeout(timeout);
         channel.port1.close();
         button.disabled = false;
-        status.textContent = 'Repair failed. Reconnect and try again. If the application was updated, close all Local PDF tabs and reopen.';
+        status.textContent = 'Repair failed. Reconnect and try again. If the application was updated, close all Paperstay tabs and reopen.';
       };
       const timeout = setTimeout(failed, 600000);
       channel.port1.onmessage = (event) => {

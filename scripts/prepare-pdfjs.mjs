@@ -34,5 +34,6 @@ await writeFile(
 )
 const notices = new URL('../public/notices/', import.meta.url)
 await mkdir(notices, { recursive: true })
+await copyFile(new URL('../LICENSE', import.meta.url), new URL('Paperstay-LICENSE.txt', notices))
 await copyFile(join(dirname(dirname(require.resolve('fflate'))), 'LICENSE'), new URL('fflate-LICENSE.txt', notices))
 console.log(`Prepared ${files.length} PDF.js ${version} assets and license notices.`)

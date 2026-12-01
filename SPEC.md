@@ -1,4 +1,4 @@
-# Local PDF: local-first PDF toolkit
+# Paperstay: local-first PDF toolkit
 
 Status: Draft product and technical specification
 
@@ -11,7 +11,10 @@ required.
 The primary promise is: **Your documents are processed locally and are not
 uploaded.**
 
-The project name is not yet selected.
+The project is named Paperstay. The application is MIT licensed; third-party
+components retain their own licenses. A public experimental preview is permitted,
+with compatibility disclosures; it is not certification of the stable-release
+acceptance criteria below.
 
 ## 2. Decisions
 

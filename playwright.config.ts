@@ -9,7 +9,7 @@ export default defineConfig({
     browserName: 'chromium',
   },
   webServer: {
-    command: `npm run preview -- --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `npm run preview -- --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
   },

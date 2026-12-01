@@ -7,7 +7,7 @@ test('loads the compiled Rust engine in a browser worker', async ({ page }) => {
   await page.goto('/')
 
   await expect(page.locator('#engine-status')).toHaveText(
-    /Rust\/WASM engine ready \(v.+\)\./,
+    'Local processing engine ready.',
   )
   expect(errors).toEqual([])
 })
@@ -23,6 +23,6 @@ test('explains how to recover when engine assets are missing', async ({
   await page.goto('/')
 
   await expect(page.locator('#engine-status')).toHaveText(
-    'Engine unavailable. Run npm run build:wasm, then reload this page.',
+    'The local processing engine could not start. Reload this page. If it keeps happening, the site may be missing application assets.',
   )
 })

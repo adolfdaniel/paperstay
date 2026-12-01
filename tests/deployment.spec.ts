@@ -35,6 +35,14 @@ test('a configured subpath serves offline engines and exports without root-path 
   await page.reload()
   await expect(page.locator('#engine-status')).toContainText('engine ready')
   await expect(page.locator('#offline-status')).toContainText('Ready offline')
+  const noticeUrls = await page.getByRole('link', { name: /MIT license|Third-party notices/ })
+    .evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href))
+  const notices = await page.evaluate(async (urls) => Promise.all(urls.map(async (url) => {
+    const response = await fetch(url)
+    return { status: response.status, text: await response.text() }
+  })), noticeUrls)
+  expect(notices).toHaveLength(2)
+  expect(notices.every((notice) => notice.status === 200 && notice.text.includes('MIT License'))).toBe(true)
   await page.getByLabel('Tool', { exact: true }).selectOption('images')
   await page.locator('#files').setInputFiles(resolve('tests/fixtures/transparent.png'))
   await expect(page.locator('#documents > li')).toHaveCount(1)

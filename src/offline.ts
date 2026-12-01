@@ -94,7 +94,7 @@ export async function initOffline(host: HTMLElement, isSessionActive: () => bool
   function show(reply: OfflineReply, controlled: boolean) {
     prepared = reply.ready && reply.version === __OFFLINE_VERSION__
     if (reply.version !== __OFFLINE_VERSION__) {
-      status.textContent = 'Another application version is installed. Close all Local PDF tabs, then reopen to use the update.'
+      status.textContent = 'Another application version is installed. Close all Paperstay tabs, then reopen to use the update.'
     } else if (prepared) {
       status.textContent = controlled
         ? 'Ready offline. Application assets only; documents stay in memory.'
@@ -190,7 +190,7 @@ export async function initOffline(host: HTMLElement, isSessionActive: () => bool
         show(reply, navigator.serviceWorker.controller === candidate)
         if (!reply.ready) throw new Error(RECOVER)
         if (navigator.serviceWorker.controller && navigator.serviceWorker.controller !== candidate) {
-          status.textContent = 'Update prepared. Close all Local PDF tabs, then reopen. Your current session will not be reloaded.'
+          status.textContent = 'Update prepared. Close all Paperstay tabs, then reopen. Your current session will not be reloaded.'
         }
       } catch {
         try {

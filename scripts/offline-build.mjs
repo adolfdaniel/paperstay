@@ -16,8 +16,13 @@ export function offlineBuild(base) {
     configResolved(config) {
       output = resolve(config.root, config.build.outDir)
     },
-    transformIndexHtml() {
+    async transformIndexHtml() {
+      const headers = await readFile(new URL('./static-headers.example', import.meta.url), 'utf8')
+      const policy = headers.match(/^\s*Content-Security-Policy: (.+)$/m)[1]
+        .replace("; frame-ancestors 'none'", '')
       return [
+        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy }, injectTo: 'head-prepend' },
+        { tag: 'meta', attrs: { name: 'referrer', content: 'no-referrer' }, injectTo: 'head' },
         { tag: 'link', attrs: { rel: 'manifest', href: `${base}manifest.webmanifest` }, injectTo: 'head' },
         { tag: 'link', attrs: { rel: 'icon', href: `${base}icons/icon.svg`, type: 'image/svg+xml' }, injectTo: 'head' },
         { tag: 'meta', attrs: { name: 'theme-color', content: '#18332f' }, injectTo: 'head' },

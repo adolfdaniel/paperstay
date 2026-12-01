@@ -1,9 +1,12 @@
-# Local PDF
+# Paperstay
 
 A local-first, open-source PDF toolkit in development.
 
 This repository contains an experimental local PDF toolkit. Select a tool, add
 supported files, configure the working plan, and download the result.
+
+**Website:** [adolfdaniel.github.io/paperstay](https://adolfdaniel.github.io/paperstay/).
+This is a public experimental preview, not a compatibility or stable-release guarantee.
 
 | Tool | Output |
 | --- | --- |
@@ -158,6 +161,32 @@ Root and subpath offline deployment are covered separately. Serve `sw.js` with
 `Cache-Control: no-cache`, and never rewrite missing assets to HTML. Generated
 bindings in `public/wasm/`, PDF.js assets, and compiled output are not committed.
 
+### GitHub Pages
+
+The **Check and publish** workflow builds the real Rust/WASM engine, generates
+dependency notices, and runs native/browser checks before deployment. Pushes to
+`main` publish the verified `/paperstay/` build to GitHub Pages; pull requests run
+checks without deployment. The repository's Pages source must be **GitHub Actions**.
+Deployment can also be requested using the workflow's manual trigger.
+
+GitHub Pages does not support this project's custom response-header example.
+Production HTML therefore includes the matching supported Content Security Policy
+and no-referrer metadata. Header-only protections such as `frame-ancestors`,
+Permissions-Policy, and custom cache headers require a host that supports them.
+Worker registration bypasses its HTTP update cache, but host/browser caching can
+still delay update discovery. Existing sessions are never forcibly reloaded.
+
+### License and notices
+
+Paperstay is [MIT licensed](LICENSE). Dependencies retain their own licenses.
+`npm run build:wasm` generates `public/notices/THIRD-PARTY-NOTICES.txt`, a versioned
+dependency inventory, and the current Rust standard-library copyright notices.
+The inventory includes build-only Rust dependencies as well as shipped code;
+PDF.js auxiliary font/CMap/decoder notices are included too. A pinned upstream
+notice supplies the license omitted from the published `alloc-stdlib` crate.
+These notices and the application license ship in `dist/` and are available from
+the app footer. Rebuild the full application when dependencies change.
+
 ## Privacy and limitations
 
 No document-processing server, upload fallback, account system, telemetry, or
@@ -185,7 +214,7 @@ src/                  Browser application and worker
 crates/pdf-core/      Rust crate exported to WebAssembly
 public/wasm/          Generated bindings and WASM (ignored)
 public/pdfjs/         Versioned PDF.js assets and notices (generated, ignored)
-public/notices/       Archive dependency license notice (generated, ignored)
+public/notices/       Application/dependency licenses and inventory (generated, ignored)
 scripts/              Build-time preparation of local assets
 tests/                Browser tests, fixture generator, independent validation
 COMPATIBILITY.md      Prototype support matrix and outstanding engine gates
@@ -216,6 +245,5 @@ image-PDF assembly use Rust; PDF rendering/browser image decoding and ZIP packag
 use JavaScript. No new native PDF engine or silent rasterizing fallback is used.
 
 The broader fidelity corpus, measured cross-browser resource budgets,
-dependency-license review, manual accessibility/browser checks, and release evidence remain pending as
-described in the spec. No application license has been selected yet; do not assume
-permission for redistribution until one is added.
+manual accessibility/browser checks, native/unsafe dependency screening, and
+stable-release evidence remain pending as described in the spec.

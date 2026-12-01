@@ -65,6 +65,7 @@ test('organizes pages with relative rotation, deletion, keyboard order, and rest
   await ready(page, 'organize')
   await context.setOffline(true)
   await page.locator('#files').setInputFiles(fixture('mixed.pdf'))
+  await page.getByText('Text page controls', { exact: true }).click()
   await expect(page.getByRole('list', { name: 'Working page order' }).getByRole('listitem')).toHaveCount(2)
   const move = page.getByRole('button', { name: 'Move up: page 2', exact: true })
   await move.focus()

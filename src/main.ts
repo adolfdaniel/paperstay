@@ -24,41 +24,83 @@ const tools = {
   raster: { title: 'PDF to images', action: 'Export page images', download: 'Download page images', base: 'pages', ext: 'zip', single: true },
 } as const
 type Tool = keyof typeof tools
+const toolDetails: Record<Tool, { hint: string; icon: string }> = {
+  merge: { hint: 'Bring documents together', icon: '<path d="M8 3H4v14h4M16 7h4v14h-4M9 12h6m-3-3 3 3-3 3"/>' },
+  extract: { hint: 'Keep just the pages you need', icon: '<path d="M13 3H4v18h9M10 12h10m-3-3 3 3-3 3"/>' },
+  split: { hint: 'One page, one PDF', icon: '<path d="M12 3v6m0 0-7 6m7-6 7 6M3 15h5v6H3zm13 0h5v6h-5z"/>' },
+  organize: { hint: 'A new order for your pages', icon: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17h7m-3-3 3 3-3 3"/>' },
+  images: { hint: 'Turn pictures into pages', icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1"/><path d="m3 17 5-5 4 4 3-3 6 6"/>' },
+  raster: { hint: 'Take your pages as images', icon: '<path d="M8 3H4v18h16v-4M14 3h7v7m0-7-10 10M8 17h8"/>' },
+}
+const icon = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-  <main>
-    <p class="eyebrow">LOCAL PDF / EXPERIMENTAL RUST + WASM</p>
-    <h1>Your documents.<br>Your device.</h1>
-    <p class="intro">PDF tools that run on your device. Your documents are not uploaded.</p>
-    <section aria-labelledby="engine-heading">
-      <h2 id="engine-heading">Processing engine</h2>
-      <p id="engine-status" role="status">Preparing the WebAssembly engine...</p>
-      <div id="offline"></div>
-    </section>
-    <section aria-labelledby="merge-heading">
-      <h2 id="merge-heading">Merge PDFs</h2>
-      <label for="tool">Tool</label>
-      <select id="tool" disabled>
-        <option value="merge">Merge PDFs</option>
-        <option value="extract">Extract pages</option>
-        <option value="split">Split PDF</option>
-        <option value="organize">Organize pages</option>
-        <option value="images">Images to PDF</option>
-        <option value="raster">PDF to images</option>
-      </select>
-      <p id="tool-description" class="note"></p>
-      <p class="note">
-        Early compatibility prototype: simple PDFs only. Files with annotations,
-        links, forms, bookmarks, layers, signatures, or encryption are rejected.
-        Previews show source files, not exported results. Compatibility remains experimental.
-      </p>
-      <p class="note">Provisional limits: 20 files, 20 MiB combined, 200 output pages,
-        30 seconds per processing job. These are not guarantees against browser memory exhaustion.</p>
-      <label for="files">Add PDF files (or drop them here)</label>
-      <input id="files" type="file" accept=".pdf,application/pdf" multiple disabled />
-      <ol id="documents" aria-label="PDF merge order"></ol>
-      <div id="previews" class="preview-panel" aria-labelledby="preview-heading" hidden></div>
-      <div id="image-options" hidden>
+  <div class="app-shell">
+    <a class="skip-link" href="#workspace">Skip to workspace</a>
+    <header class="app-header">
+      <a class="brand" href="#workspace" aria-label="Paperstay workspace">
+        <img src="${import.meta.env.BASE_URL}icons/icon.svg" width="40" height="40" alt="" />
+        <span>paperstay<span class="brand-dot">.</span></span>
+      </a>
+      <span class="brand-caption">Less paperwork. More peace of mind.</span>
+      <span class="privacy-badge">${icon('<rect x="6" y="10" width="12" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>')}Files stay on your device</span>
+    </header>
+    <main class="workspace-layout">
+      <aside class="sidebar" aria-label="Workspace controls">
+        <nav class="tool-nav" aria-label="PDF tools">
+          <p class="eyebrow">A small, useful toolkit</p>
+          ${Object.entries(tools).map(([key, config]) => `
+            <button type="button" class="tool-choice" data-tool="${key}" aria-label="Use ${config.title}"
+              aria-controls="workspace" aria-pressed="${key === 'merge'}" disabled>
+              <span class="tool-icon">${icon(toolDetails[key as Tool].icon)}</span>
+              <span><span class="tool-name">${config.title}</span><span class="tool-hint">${toolDetails[key as Tool].hint}</span></span>
+            </button>`).join('')}
+        </nav>
+        <section class="runtime-card" aria-labelledby="engine-heading">
+          <h2 id="engine-heading">A little more independent.</h2>
+          <p class="note">Prepare once. Take your tools offline.</p>
+          <p id="engine-status" data-state="loading" role="status">Preparing the WebAssembly engine...</p>
+          <div id="offline"></div>
+        </section>
+      </aside>
+      <section id="workspace" class="workspace" aria-labelledby="merge-heading" tabindex="-1">
+        <header class="workspace-heading">
+          <div>
+            <p class="eyebrow">Your local PDF workspace <span class="experimental-badge">Experimental</span></p>
+            <h1 id="merge-heading">Merge PDFs</h1>
+            <p id="tool-description" class="intro">Bring your PDFs together in the order you choose.</p>
+          </div>
+          <div class="tool-switcher">
+            <label for="tool">Tool</label>
+            <select id="tool" disabled>
+              ${Object.entries(tools).map(([key, config]) => `<option value="${key}">${config.title}</option>`).join('')}
+            </select>
+          </div>
+        </header>
+        <ol class="workflow-steps" aria-label="How it works">
+          <li><span>01</span> Add your files</li>
+          <li><span>02</span> Make it yours</li>
+          <li><span>03</span> Save a fresh copy</li>
+        </ol>
+        <div class="workspace-body">
+          <div class="section-heading">
+            <h2>Your files</h2>
+            <p id="session-summary">A clean slate. Your originals stay untouched.</p>
+          </div>
+          <div id="file-drop" class="file-drop">
+            <div class="drop-illustration" aria-hidden="true">
+              <span class="paper-sheet paper-sheet-back"></span>
+              <span class="paper-sheet">${icon('<path d="M12 6v12m-6-6h12"/>')}</span>
+            </div>
+            <label for="files">Add PDF files (or drop them here)</label>
+            <p class="drop-note">No upload. No account. Just your files and your browser.</p>
+            <input id="files" type="file" accept=".pdf,application/pdf" multiple disabled />
+          </div>
+          <ol id="documents" class="documents" aria-label="PDF merge order"></ol>
+          <div id="previews" class="preview-panel" aria-labelledby="preview-heading" hidden></div>
+          <div id="image-options" class="tool-options" hidden>
+        <h2>A good fit for your images</h2>
         <label for="page-size">Image PDF page size</label>
         <select id="page-size"><option value="image">Image-sized (1 pixel = 1 PDF point)</option>
           <option value="a4">A4</option><option value="letter">Letter</option></select>
@@ -68,8 +110,9 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
           onto white. Decoding to RGB strips source metadata and can change color/quality.
           8-bit non-interlaced PNG and baseline/progressive grayscale/RGB JPEG only;
           ICC profiles, CMYK, animated PNG, and PNG EXIF are rejected. Maximum 16 million pixels combined.</p>
-      </div>
-      <div id="raster-options" hidden>
+          </div>
+          <div id="raster-options" class="tool-options" hidden>
+        <h2>The right kind of image</h2>
         <label for="image-format">Image format</label>
         <select id="image-format"><option value="png">PNG (lossless)</option><option value="jpeg">JPEG (lossy)</option></select>
         <label for="image-dpi">Image DPI</label>
@@ -79,24 +122,52 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <p class="note">Images do not retain searchable text or PDF accessibility structure.
           Pages use their visible crop and rotation on white. One image downloads directly;
           multiple images form one ZIP. Maximum 16 million pixels per page and 40 MiB output.</p>
-      </div>
-      <label for="output-name">Output filename</label>
-      <input id="output-name" type="text" value="merged.pdf" maxlength="120" />
-      <label class="acknowledgment">
-        <input id="acknowledge" type="checkbox" />
-        I understand this experimental tool may not preserve every PDF feature.
-        Document-level metadata is not retained. Modifications generally invalidate
-        digital signatures. This is not a sanitizer.
-      </label>
-      <div class="actions">
-        <button id="merge" disabled>Merge selected pages</button>
-        <button id="cancel" disabled>Cancel</button>
-        <button id="clear" disabled>Clear session</button>
-      </div>
-      <p id="job-status" role="status"></p>
-      <a id="download" hidden>Download merged PDF</a>
-    </section>
-  </main>
+          </div>
+        </div>
+        <div class="export-panel">
+          <div class="section-heading">
+            <h2>A fresh copy, ready for you.</h2>
+            <span class="small-label">Nothing is overwritten</span>
+          </div>
+          <label for="output-name">Output filename</label>
+          <input id="output-name" type="text" value="merged.pdf" maxlength="120" />
+          <label class="acknowledgment">
+            <input id="acknowledge" type="checkbox" />
+            <span>I understand this experimental tool may not preserve every PDF feature.
+            Document-level metadata is not retained. Modifications generally invalidate
+            digital signatures. This is not a sanitizer.</span>
+          </label>
+          <div class="actions export-actions">
+            <button id="merge" class="primary-action" disabled>Merge selected pages</button>
+            <button id="cancel" disabled>Cancel</button>
+            <button id="clear" class="quiet-action" disabled>Clear session</button>
+          </div>
+          <p id="job-status" role="status"></p>
+          <a id="download" class="download-action" hidden>Download merged PDF</a>
+        </div>
+        <details class="compatibility-note">
+          <summary>Before you begin: compatibility &amp; limits</summary>
+          <p>Early compatibility prototype: simple PDFs only. Files with annotations,
+            links, forms, bookmarks, layers, signatures, or encryption are rejected.
+            Previews show source files, not exported results. Compatibility remains experimental.
+            Use copies, not your only copy of an important document.</p>
+          <p>Provisional limits: 20 files, 20 MiB combined, 200 output pages,
+            30 seconds per processing job. These are not guarantees against browser memory exhaustion.</p>
+          <p>Documents are processed on your device and are not uploaded. The host can still
+            log ordinary application requests. Browser storage can be evicted; clearing a session
+            releases references but does not guarantee physical memory erasure.</p>
+        </details>
+      </section>
+    </main>
+    <footer class="app-footer">
+      <p>Your paperwork has a place. Right here.</p>
+      <span class="footer-links">
+        <a href="https://github.com/adolfdaniel/paperstay" target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="${import.meta.env.BASE_URL}notices/Paperstay-LICENSE.txt" target="_blank" rel="noopener noreferrer">MIT license</a>
+        <a href="${import.meta.env.BASE_URL}notices/THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener noreferrer">Third-party notices</a>
+      </span>
+    </footer>
+  </div>
 `
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -113,7 +184,7 @@ const engineStatus = element<HTMLParagraphElement>('engine-status')
 const download = element<HTMLAnchorElement>('download')
 
 type Input = { id: string; file: File; kind: 'pdf' | 'image'; pages: number; range: string;
-  plan: { page: number; rotation: number }[]; previewError?: boolean }
+  plan: { page: number; rotation: number }[]; previewError?: boolean; textPlanOpen?: boolean }
 let inputs: Input[] = []
 let processor: Processor | undefined
 let previews: Previews | undefined
@@ -181,6 +252,10 @@ function update(): void {
   const busy = Boolean(operation)
   const config = current()
   tool.disabled = busy || !processor
+  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((button) => {
+    button.disabled = tool.disabled
+    button.setAttribute('aria-pressed', String(button.dataset.tool === tool.value))
+  })
   picker.multiple = !config.single
   picker.accept = tool.value === 'images' ? '.png,.jpg,.jpeg,image/png,image/jpeg' : '.pdf,application/pdf'
   document.querySelector<HTMLLabelElement>('label[for="files"]')!.textContent = tool.value === 'images'
@@ -213,6 +288,11 @@ function update(): void {
   list.setAttribute('aria-label', tool.value === 'merge' ? 'PDF merge order' : 'Tool input order')
   cancel.disabled = !busy
   clear.disabled = !inputs.length && !busy && !outputUrl
+  element('file-drop').classList.toggle('has-files', inputs.length > 0)
+  const bytes = inputs.reduce((total, input) => total + input.file.size, 0)
+  element('session-summary').textContent = inputs.length
+    ? `${inputs.length} ${inputs.length === 1 ? 'file' : 'files'} / ${bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KiB` : `${(bytes / 1024 / 1024).toFixed(1)} MiB`} on your device`
+    : 'A clean slate. Your originals stay untouched.'
   list.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button')
     .forEach((control) => { control.disabled = busy })
   list.querySelectorAll<HTMLButtonElement>('[data-edge="true"]')
@@ -223,9 +303,20 @@ function update(): void {
 }
 
 function render(focusId?: string): void {
+  list.querySelectorAll<HTMLDetailsElement>('.text-plan').forEach((details) => {
+    const input = inputs.find((entry) => entry.id === details.dataset.inputId)
+    if (input) input.textPlanOpen = details.open
+  })
   list.replaceChildren()
   inputs.forEach((input, index) => {
     const item = document.createElement('li')
+    const heading = document.createElement('div')
+    heading.className = 'file-heading'
+    const number = document.createElement('span')
+    number.className = 'file-number'
+    number.setAttribute('aria-hidden', 'true')
+    number.textContent = String(index + 1).padStart(2, '0')
+    const info = document.createElement('div')
     const title = document.createElement('strong')
     title.textContent = input.file.name
     const detail = document.createElement('p')
@@ -235,6 +326,7 @@ function render(focusId?: string): void {
     label.htmlFor = `range-${input.id}`
     label.textContent = 'Pages (for example 1-3, 5)'
     const range = document.createElement('input')
+    range.type = 'text'
     range.id = label.htmlFor
     range.value = input.range
     range.inputMode = 'text'
@@ -247,6 +339,7 @@ function render(focusId?: string): void {
     controls.className = 'actions'
     const preview = document.createElement('button')
     preview.id = `preview-${input.id}`
+    preview.className = 'preview-button'
     preview.textContent = 'Preview pages'
     preview.setAttribute('aria-label', `Preview pages: ${input.file.name}`)
     preview.addEventListener('click', () => {
@@ -286,11 +379,14 @@ function render(focusId?: string): void {
       button.addEventListener('click', action)
       controls.append(button)
     }
-    item.append(title, detail)
+    info.append(title, detail)
+    heading.append(number, info)
+    item.append(heading)
     if (input.kind === 'pdf' && tool.value !== 'organize') item.append(label, range)
     item.append(controls)
     if (tool.value === 'organize' && compatible(input)) {
       const pages = document.createElement('ol')
+      pages.className = 'text-page-plan'
       pages.setAttribute('aria-label', 'Working page order')
       input.plan.forEach((entry, position) => {
         const row = document.createElement('li')
@@ -324,7 +420,14 @@ function render(focusId?: string): void {
         invalidate()
         render(reset.id)
       })
-      item.append(pages, reset)
+      const textPlan = document.createElement('details')
+      textPlan.className = 'text-plan'
+      textPlan.dataset.inputId = input.id
+      textPlan.open = input.textPlanOpen ?? false
+      const summary = document.createElement('summary')
+      summary.textContent = 'Text page controls'
+      textPlan.append(summary, pages)
+      item.append(textPlan, reset)
     }
     list.append(item)
   })
@@ -343,7 +446,7 @@ function explain(error: unknown, files: File[] = []): string {
     invalid: tool.value === 'images' ? 'This image is malformed or cannot be read.' : 'This PDF is malformed or cannot be read in strict mode.',
     encrypted: 'Encrypted PDFs are not supported, including files with empty passwords.',
     unsupported: tool.value === 'images' ? 'Use supported RGB JPEG or PNG without ICC profiles.'
-      : 'This PDF contains features the prototype cannot safely preserve.',
+      : 'This PDF contains features this tool cannot safely preserve.',
     limit: 'The document or job exceeds the provisional resource limits.',
     selection: 'Enter valid page ranges within each document, such as 1-3, 5.',
     cancelled: 'Cancelled. Your input files are unchanged.',
@@ -371,7 +474,7 @@ async function addFiles(files: File[]): Promise<void> {
   const deadline = window.setTimeout(() => { timedOut = true; controller.abort() }, 30_000)
   operation = controller
   update()
-  status.textContent = 'Inspecting local PDFs...'
+  status.textContent = 'Checking your files locally...'
   try {
     await offline?.beforeJob()
     const all = [...inputs.map((input) => input.file), ...files]
@@ -398,9 +501,10 @@ async function addFiles(files: File[]): Promise<void> {
       range: `1-${counts[index]}`,
       plan: Array.from({ length: counts[index] }, (_, page) => ({ page: page + 1, rotation: 0 })),
     })))
-    status.textContent = imageInput ? 'Images inspected. Choose their order and page size.' : tool.value === 'extract'
-      ? 'File inspected. Choose page ranges to extract.'
-      : 'Files inspected. Choose page ranges and merge order.'
+    status.textContent = imageInput ? 'Images added. Choose their order and page size.' : tool.value === 'organize'
+      ? 'File added. Open Preview pages to rearrange, rotate, or remove pages.'
+      : tool.value === 'merge' ? 'Files added. Arrange your files and select pages in Preview pages or the range fields.'
+        : 'File added. Select your pages in Preview pages, or enter a range.'
   } catch (error) {
     if (operation === controller) status.textContent = explain(
       timedOut ? new ProcessingError('timeout') : controller.signal.aborted ? new ProcessingError('cancelled') : error,
@@ -421,12 +525,26 @@ picker.addEventListener('change', () => {
 
 document.querySelector('main')!.addEventListener('dragover', (event) => {
   event.preventDefault()
+  if ((event as DragEvent).dataTransfer?.types.includes('Files')) element('file-drop').classList.add('is-dropping')
+})
+document.querySelector('main')!.addEventListener('dragleave', (event) => {
+  if (!(event.relatedTarget instanceof Node) || !document.querySelector('main')!.contains(event.relatedTarget)) {
+    element('file-drop').classList.remove('is-dropping')
+  }
 })
 document.querySelector('main')!.addEventListener('drop', (event) => {
   event.preventDefault()
+  element('file-drop').classList.remove('is-dropping')
   void addFiles(Array.from((event as DragEvent).dataTransfer?.files ?? []))
 })
 acknowledgment.addEventListener('change', update)
+document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((button) => {
+  button.addEventListener('click', () => {
+    if (button.disabled || button.dataset.tool === tool.value) return
+    tool.value = button.dataset.tool!
+    tool.dispatchEvent(new Event('change'))
+  })
+})
 tool.addEventListener('change', () => {
   previews?.clear()
   invalidate()
@@ -453,7 +571,7 @@ clear.addEventListener('click', () => {
   outputExtension = current().ext
   filename.value = defaultName()
   invalidate()
-  status.textContent = 'Session cleared. Local input references and output released.'
+  status.textContent = 'Session cleared. Your originals have not changed.'
   render()
   picker.focus()
 })
@@ -557,14 +675,16 @@ async function start(): Promise<void> {
     if (result.type !== 'version') throw new ProcessingError('engine')
     await offlineReady
     processor = prepared
-    engineStatus.textContent = `Rust/WASM engine ready (v${result.version}).`
+    engineStatus.dataset.state = 'ready'
+    engineStatus.textContent = 'Local processing engine ready.'
     update()
   } catch (error) {
     prepared?.dispose()
     processor = undefined
+    engineStatus.dataset.state = 'error'
     engineStatus.textContent = error instanceof PreviewError
       ? error.message
-      : 'Engine unavailable. Run npm run build:wasm, then reload this page.'
+      : 'The local processing engine could not start. Reload this page. If it keeps happening, the site may be missing application assets.'
   }
 }
 

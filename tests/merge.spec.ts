@@ -100,7 +100,7 @@ test('identifies the failing input when copying fails after inspection', async (
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Merge selected pages', exact: true }).click()
   await expect(page.locator('#job-status')).toContainText(
-    'page-reference.pdf: This PDF contains features the prototype cannot safely preserve.',
+    'page-reference.pdf: This PDF contains features this tool cannot safely preserve.',
   )
   await expect(page.getByRole('link', { name: 'Download merged PDF' })).toBeHidden()
 })
@@ -172,7 +172,9 @@ test('cancels a pending worker and allows retry', async ({ page }) => {
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Merge selected pages', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Use Extract pages', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Use Extract pages', exact: true })).toBeEnabled()
   await expect(page.locator('#job-status')).toContainText('Cancelled')
   await page.getByRole('button', { name: 'Merge selected pages', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Download merged PDF' })).toBeVisible()

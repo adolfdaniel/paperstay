@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Local PDF",
-  "short_name": "Local PDF",
+  "name": "Paperstay",
+  "short_name": "Paperstay",
   "description": "Work with local documents on your device. Prepare application assets explicitly for offline use.",
   "start_url": "./",
   "scope": "./",

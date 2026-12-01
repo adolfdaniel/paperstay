@@ -1,13 +1,14 @@
 {
   "name": "local-pdf",
   "private": true,
+  "license": "MIT",
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "prepare:pdfjs": "node scripts/prepare-pdfjs.mjs",
     "predev": "npm run prepare:pdfjs",
     "dev": "vite",
-    "build:wasm": "wasm-pack build crates/pdf-core --target web --out-dir ../../public/wasm --out-name pdf_core --locked",
+    "build:wasm": "wasm-pack build crates/pdf-core --target web --out-dir ../../public/wasm --out-name pdf_core --locked && node scripts/prepare-notices.mjs",
     "check": "tsc --noEmit",
     "test": "playwright test",
     "prebuild:web": "npm run prepare:pdfjs",

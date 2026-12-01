@@ -3,7 +3,8 @@
 All scoped tool workflows and explicit offline installation are implemented for
 the experimental supported subset, not a release support guarantee. See
 [PLAN.md](PLAN.md). The broad
-feature corpus, measured budgets, and final engine/license decisions remain open.
+feature corpus, measured budgets, and final engine decision remain open.
+The application is MIT licensed; third-party licenses remain separate.
 
 ## Engine evidence
 
@@ -19,8 +20,10 @@ It rejects page references within those graphs instead of guessing destination
 semantics. No second Rust engine or pdf-lib fallback has been adopted.
 
 The crate forbids unsafe code in its own source. Its dependencies do not inherit
-that guarantee. Full transitive license, native-code, and unsafe-code inventories
-are still pending; the MIT license of lopdf is not a license for the whole app.
+that guarantee. Builds now distribute the resolved Rust/JavaScript dependency
+license inventory, packaged notices, PDF.js auxiliary notices, and Rust standard
+library notices. This does not complete the native/unsafe-code audit or guarantee
+that future dependency changes have identical obligations.
 
 An independent implementation review used `claude-opus-5.5`. Its findings led to
 an unflattened inheritance fixture with raw-object assertions, bulk typed-byte
@@ -212,6 +215,20 @@ The remaining-tool corpus passes Chromium and automated WebKit; WebKit automatio
 is not Safari certification. Firefox automation could not launch on this machine
 ("Could not find profile folder") even with a project-local temporary directory;
 Firefox and manual desktop browser/accessibility verification remain release gates.
+
+The public experimental preview uses a responsive Paperstay workspace with native
+font stacks and no third-party runtime UI assets. Tool navigation and the compact
+picker share the same session state. Organize's text controls are collapsible,
+retain their open state across edits, and remain a keyboard alternative to the
+thumbnail grid. Focused Chromium/WebKit checks cover navigation, retained files
+and filenames, narrow layouts, reduced motion, and the existing PDF workflows.
+GitHub Pages publication follows the build/check workflow; it is not stable-release
+certification. Production HTML carries CSP/referrer metadata because Pages cannot
+apply custom response headers; header-only protections require another host.
+A complementary public-workspace review used `claude-opus-5.5`. Its blocking
+finding was fixed: choosing the already-active tool is now a no-op, preserving
+previews, acknowledgment, and completed downloads. Subpath deployment checks also
+verify that both footer notice files remain readable after an offline reload.
 
 Before passing the engine gate: complete the feature corpus (especially forms,
 signatures, layers, tags, attachments, images and complex fonts), evaluate losses

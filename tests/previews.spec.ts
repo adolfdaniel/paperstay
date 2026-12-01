@@ -345,6 +345,7 @@ test('drags, rotates, and deletes working thumbnails with independently checked 
   await grid.getByRole('button', { name: 'Drag to reorder page 2', exact: true })
     .dragTo(grid.getByRole('button', { name: 'Preview page 1', exact: true }))
   await expect(grid.locator('.page-card').first()).toHaveAttribute('data-page', '2')
+  await page.getByText('Text page controls', { exact: true }).click()
   await expect(page.getByRole('list', { name: 'Working page order' }).getByRole('listitem').first())
     .toContainText('Page 2')
   await grid.getByRole('button', { name: 'Rotate clockwise: page 2', exact: true }).click()

@@ -26,8 +26,11 @@ packaging are explicit. The PWA includes an install manifest, icons, and a
 browser installation prompt where supported. Root/subpath offline deployment and restrictive headers
 have focused automation. This is an experimental supported-document implementation,
 not closure of P0/P1/P2's pending fidelity, licensing, or measured-resource gates.
-P6's manual accessibility, full browser corpus, license choice, and public release
-evidence remain open.
+The user approved MIT licensing and a public experimental preview. Builds now
+include dependency inventories/notices and CI-gated GitHub Pages publication.
+This explicitly permits preview publication without claiming the stable-release
+gate is closed. P6's manual accessibility, full browser corpus, native/unsafe
+screening, measured budgets, and stable-release evidence remain open.
 
 Keep the current vanilla TypeScript UI for the first working workflow. Revisit
 that choice only if concrete UI complexity justifies a framework migration.
@@ -412,7 +415,7 @@ Work:
 - Publish known limitations, the operation-feature matrix, resource limits,
   reproducible build instructions, and versioned release artifacts.
 
-Public release gate:
+Stable release gate:
 
 - Every acceptance criterion in SPEC.md section 14 has named evidence.
 - The scope checklist below has no unverified requirement.
