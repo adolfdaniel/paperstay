@@ -74,7 +74,7 @@ async function decode(file: Blob, signal: AbortSignal): Promise<ImageBitmap> {
   })
 }
 
-function encode(canvas: HTMLCanvasElement, type: string, quality: number, signal: AbortSignal): Promise<Blob> {
+export function encodeRaster(canvas: HTMLCanvasElement, type: string, quality: number, signal: AbortSignal): Promise<Blob> {
   if (signal.aborted) return Promise.reject(new ProcessingError('cancelled'))
   return new Promise((resolve, reject) => {
     const abort = () => reject(new ProcessingError('cancelled'))
@@ -110,7 +110,7 @@ async function verifyReadback(signal: AbortSignal): Promise<void> {
     context.putImageData(pattern, 0, 0)
     const matches = (data: Uint8ClampedArray) => pattern.data.every((byte, index) => byte === data[index])
     if (!matches(context.getImageData(0, 0, 8, 8).data)) throw new PreviewError(message)
-    bitmap = await decode(await encode(canvas, 'image/png', 1, signal), signal)
+    bitmap = await decode(await encodeRaster(canvas, 'image/png', 1, signal), signal)
     const target = check.getContext('2d')!
     target.drawImage(bitmap, 0, 0)
     if (!matches(target.getImageData(0, 0, 8, 8).data)) throw new PreviewError(message)
@@ -180,35 +180,44 @@ export async function imagePixels(files: File[], signal: AbortSignal) {
   return { inputs, dimensions: sizes }
 }
 
-export async function rasterize(
-  file: File, count: number, pages: number[], assets: Assets, options: RasterOptions, signal: AbortSignal,
-): Promise<{ inputs: ArrayBuffer[]; names: string[] }> {
+export async function renderPages(
+  file: File, count: number, pages: number[], assets: Assets, dpi: 72 | 150 | 300,
+  signal: AbortSignal, visit: (canvas: HTMLCanvasElement, page: number) => Promise<void>,
+): Promise<void> {
   await verifyReadback(signal)
   const doc = new PreviewDocument()
   const abort = () => { void doc.close() }
   signal.addEventListener('abort', abort, { once: true })
-  const inputs: ArrayBuffer[] = [], names: string[] = []
-  let total = 0
   try {
     if (signal.aborted) throw new ProcessingError('cancelled')
     await doc.open(file, count, assets)
     for (const page of pages) {
       if (signal.aborted) throw new ProcessingError('cancelled')
-      const canvas = await doc.render(page, { dpi: options.dpi }, signal)
+      const canvas = await doc.render(page, { dpi }, signal)
       try {
-        const blob = await encode(canvas, `image/${options.format}`, options.quality, signal)
-        if (signal.aborted) throw new ProcessingError('cancelled')
-        total += blob.size
-        if (total > 40 * 1024 * 1024) throw new ProcessingError('limit')
-        inputs.push(await blob.arrayBuffer())
-        names.push(`page-${String(page).padStart(4, '0')}.${options.format === 'png' ? 'png' : 'jpg'}`)
+        await visit(canvas, page)
       } finally {
         canvas.width = canvas.height = 0
       }
     }
-    return { inputs, names }
   } finally {
     signal.removeEventListener('abort', abort)
     await doc.close()
   }
+}
+
+export async function rasterize(
+  file: File, count: number, pages: number[], assets: Assets, options: RasterOptions, signal: AbortSignal,
+): Promise<{ inputs: ArrayBuffer[]; names: string[] }> {
+  const inputs: ArrayBuffer[] = [], names: string[] = []
+  let total = 0
+  await renderPages(file, count, pages, assets, options.dpi, signal, async (canvas, page) => {
+    const blob = await encodeRaster(canvas, `image/${options.format}`, options.quality, signal)
+    if (signal.aborted) throw new ProcessingError('cancelled')
+    total += blob.size
+    if (total > 40 * 1024 * 1024) throw new ProcessingError('limit')
+    inputs.push(await blob.arrayBuffer())
+    names.push(`page-${String(page).padStart(4, '0')}.${options.format === 'png' ? 'png' : 'jpg'}`)
+  })
+  return { inputs, names }
 }

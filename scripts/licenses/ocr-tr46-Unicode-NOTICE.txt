@@ -1,0 +1,23 @@
+tr46 0.0.3's lib/mappingTable.json is generated from Unicode's IDNA table.
+Applying the pinned tr46 generateMappingTable.js transformation to the
+Unicode 8.0.0 source reproduces the packaged JSON byte for byte.
+
+Generator:
+https://github.com/jsdom/tr46/blob/a8009f9ce80ff5dbe71dd71e203afe4e4c878d28/scripts/generateMappingTable.js
+Data:
+https://www.unicode.org/Public/idna/8.0.0/IdnaMappingTable.txt
+Data SHA256:
+5e9f5929130b713e698162ac5b60a99ccfb831606686b1c50777cd920b55dee2
+
+Original data-file notice:
+
+# IdnaMappingTable-8.0.0.txt
+# Date: 2015-05-02 12:42:14 GMT [MD]
+#
+# Unicode IDNA Compatible Preprocessing (UTS #46)
+# Copyright (c) 1991-2015 Unicode, Inc.
+# For terms of use, see http://www.unicode.org/terms_of_use.html
+# For documentation, see http://www.unicode.org/reports/tr46/
+
+Unicode's current data-file license is reproduced in ocr-unicode-LICENSE.txt.
+Source: https://www.unicode.org/license.txt (retrieved 2026-11-30).

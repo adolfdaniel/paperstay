@@ -29,7 +29,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button, a, input, select, summary { -webkit-tap-highlight-color: transparent; }
 button, select, summary { cursor: pointer; }
 button:disabled, select:disabled { cursor: not-allowed; }
@@ -168,6 +168,8 @@ button.quiet-action { margin-left: auto; background: transparent; border-color: 
 .result-next .actions { align-items: end; }
 .result-next .next-tool { flex: 1 1 12rem; }
 .result-next label { margin-top: 0; }
+.ocr-result { margin-top: 1.25rem; }
+.ocr-result textarea { display: block; width: 100%; min-height: 15rem; resize: vertical; padding: 1rem; border: 1px solid var(--control-line); border-radius: 0.45rem; color: var(--ink); background: var(--field); font-size: 1rem; line-height: 1.6; }
 .previous-step { margin-bottom: 1.5rem; padding: 1rem; border: 1px solid var(--accent-line); border-radius: 0.65rem; background: var(--accent-surface); }
 .previous-step button { margin-top: 0.5rem; }
 .compatibility-note { padding: 1.2rem 2rem; border-top: 1px solid var(--line); }

@@ -11,7 +11,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
-from PIL import Image, ImageDraw, PngImagePlugin
+from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
 ROOT = Path(__file__).parent / "fixtures"
 
@@ -68,6 +68,21 @@ def main():
     (ROOT / "oversized.png").write_bytes(oversized)
     font = Path(reportlab.__file__).parent / "fonts" / "Vera.ttf"
     pdfmetrics.registerFont(TTFont("FixtureVera", str(font)))
+    scanned = canvas.Canvas(str(ROOT / "ocr-scanned.pdf"), invariant=True, pagesize=(612, 792))
+    for title, line in [
+        ("PAPERSTAY PRIVATE OCR", "Invoice total 12345"),
+        ("SECOND SCANNED PAGE", "Keep this text local"),
+    ]:
+        image = Image.new("RGB", (1275, 1650), "white")
+        pen = ImageDraw.Draw(image)
+        pen.text((100, 160), title, font=ImageFont.truetype(str(font), 48), fill="black")
+        pen.text((100, 260), line, font=ImageFont.truetype(str(font), 40), fill="black")
+        scanned.drawImage(ImageReader(image), 0, 0, width=612, height=792)
+        scanned.showPage()
+    scanned.save()
+    blank = canvas.Canvas(str(ROOT / "ocr-blank.pdf"), invariant=True, pagesize=(612, 792))
+    blank.showPage()
+    blank.save()
     raw = io.BytesIO()
     drawing = canvas.Canvas(raw, invariant=True, pageCompression=1)
     expected = []

@@ -6,12 +6,13 @@
   "type": "module",
   "scripts": {
     "prepare:pdfjs": "node scripts/prepare-pdfjs.mjs",
-    "predev": "npm run prepare:pdfjs",
+    "prepare:ocr": "node scripts/prepare-ocr.mjs",
+    "predev": "npm run prepare:pdfjs && npm run prepare:ocr",
     "dev": "vite",
     "build:wasm": "wasm-pack build crates/pdf-core --target web --out-dir ../../public/wasm --out-name pdf_core --locked && node scripts/prepare-notices.mjs",
     "check": "tsc --noEmit",
     "test": "playwright test",
-    "prebuild:web": "npm run prepare:pdfjs",
+    "prebuild:web": "npm run prepare:pdfjs && npm run prepare:ocr",
     "build:web": "npm run check && vite build",
     "build": "npm run build:wasm && npm run build:web",
     "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings",
@@ -23,7 +24,10 @@
     "vite": "^8.4.0"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
     "fflate": "0.8.3",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0"
   }
 }

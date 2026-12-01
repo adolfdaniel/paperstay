@@ -1,0 +1,256 @@
+{
+  "packages": {
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0",
+    "@tesseract.js-data/eng": "1.0.0"
+  },
+  "provenance": [
+    "The npm registry gitHead for tesseract.js 7.0.0 is 42eae669e4b3a66429d8516f078912cc747a89df; for tesseract.js-core 7.0.0 it is acffef2b66eb44a31df297e11d905f4b39001068; for @tesseract.js-data/eng 1.0.0 it is b86746569320a6103cea84cc2b8d9ee74f0f45d3.",
+    "Registry records: https://registry.npmjs.org/tesseract.js/7.0.0 ; https://registry.npmjs.org/tesseract.js-core/7.0.0 ; https://registry.npmjs.org/@tesseract.js-data%2feng/1.0.0",
+    "Native component revisions below are the gitlinks in https://github.com/naptha/tesseract.js-core/tree/acffef2b66eb44a31df297e11d905f4b39001068/third_party . Repository URLs are from .gitmodules at that revision. build.sh compiles these nine libraries; build-with-docker.sh specifies Emscripten 4.0.15. Included system-runtime notices cover Emscripten, musl, LLVM compiler-rt, libc++, libc++abi and libunwind.",
+    "The distributed worker is the unmodified npm browser bundle, not a local rebuild. Its embedded modules include build-time buffer/base64-js/ieee754 polyfills. Their versions, and the bundled idb-keyval and wasm-feature-detect versions, are pinned in https://github.com/naptha/tesseract.js/blob/42eae669e4b3a66429d8516f078912cc747a89df/package-lock.json . They can differ from the installed JavaScript dependency graph, which is inventoried separately.",
+    "The model package declares MIT but supplies no LICENSE. Paperstay distributes only its model bytes, not its index.js or package wrapper. The model is NOT represented as MIT. The package gitHead commit https://github.com/naptha/tessdata/commit/b86746569320a6103cea84cc2b8d9ee74f0f45d3 states 'Added integerized versions of tessdata_best'. That tree pins tesseract-ocr/tessdata_best at e9f15884bc503cf905c8a1dbbc9cb14458152628. Its README expressly licenses all repository data Apache-2.0. The distributed English model is this upstream integerized derivative; Paperstay does not modify it.",
+    "The packaged 4.0.0_best_int/eng.traineddata.gz has Git blob SHA-1 730a6a59010b9440e38dd85f9fe6b6bf0637e6eb, matching https://github.com/naptha/tessdata/blob/b86746569320a6103cea84cc2b8d9ee74f0f45d3/4.0.0_best_int/eng.traineddata.gz . The model's Apache license and upstream licensing statement are reproduced below.",
+    "The compressed English model is copied byte for byte to ocr/7.0.0/eng.traineddata.bin. Only its filename changes, avoiding host-specific automatic HTTP gzip decoding; the model itself is unmodified.",
+    "tr46 0.0.3 declares MIT but omits its notice. Its supplemental notice is the upstream author's later explicit MIT license addition, https://github.com/jsdom/tr46/commit/3a6f29721e7063b9ffd421e461a54beae6170001 ('Add MIT license', fixing issue #4), not an invented attribution.",
+    "The native OCR software is based in part on the work of the Independent JPEG Group. Full upstream libjpeg README, including the required acknowledgement and GIF attribution, is reproduced below.",
+    "OpenLibm's LGPL-marked test programs are not linked by the core build's install-static target. Its complete upstream license overview is retained, including the test-only licensing description. Additional portable-source copyright headers are retained separately.",
+    "This is a distribution-notice inventory, not a claim that every inventoried function is linked into the portable LSTM binary. Node-only dependencies and conservatively included runtime notices may not be executed in the browser."
+  ],
+  "components": [
+    {
+      "name": "ocr/zlib",
+      "version": "21767c654d31d2dccdde4330529775c6c5fd5389",
+      "license": "Zlib",
+      "repository": "https://github.com/madler/zlib",
+      "files": [
+        { "path": "zlib.h", "file": "ocr-zlib-COPYRIGHT.txt", "extract": "first-comment" },
+        { "path": "source copyright/license comments", "file": "ocr-zlib-source-NOTICES.txt", "url": "https://github.com/madler/zlib/tree/21767c654d31d2dccdde4330529775c6c5fd5389" }
+      ]
+    },
+    {
+      "name": "ocr/libtiff",
+      "version": "b51bb157123264e26d34c09cc673d213aea61fc7",
+      "license": "libtiff",
+      "repository": "https://gitlab.com/libtiff/libtiff",
+      "files": [
+        { "path": "COPYRIGHT", "file": "ocr-libtiff-COPYRIGHT" },
+        { "path": "source copyright/license comments", "file": "ocr-libtiff-source-NOTICES.txt", "url": "https://gitlab.com/libtiff/libtiff/-/tree/b51bb157123264e26d34c09cc673d213aea61fc7/libtiff" }
+      ]
+    },
+    {
+      "name": "ocr/openlibm",
+      "version": "ae2d91698508701c83cab83714d42a1146dccf85",
+      "license": "MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND LicenseRef-FDLIBM",
+      "repository": "https://github.com/JuliaMath/openlibm",
+      "files": [
+        { "path": "LICENSE.md", "file": "ocr-openlibm-LICENSE.md" },
+        {
+          "path": "portable-source copyright/license comments",
+          "file": "ocr-openlibm-source-NOTICES.txt",
+          "url": "https://github.com/JuliaMath/openlibm/tree/ae2d91698508701c83cab83714d42a1146dccf85"
+        }
+      ]
+    },
+    {
+      "name": "ocr/giflib",
+      "version": "fa37672085ce4b3d62c51627ab3c8cf2dda8009a",
+      "license": "MIT",
+      "repository": "https://github.com/mirrorer/giflib",
+      "files": [
+        { "path": "COPYING", "file": "ocr-giflib-COPYING" },
+        { "path": "source copyright/license comments", "file": "ocr-giflib-source-NOTICES.txt", "url": "https://github.com/mirrorer/giflib/tree/fa37672085ce4b3d62c51627ab3c8cf2dda8009a/lib" }
+      ]
+    },
+    {
+      "name": "ocr/libpng",
+      "version": "a37d4836519517bdce6cb9d956092321eca3e73b",
+      "license": "libpng-2.0",
+      "repository": "https://github.com/glennrp/libpng",
+      "files": [
+        { "path": "LICENSE", "file": "ocr-libpng-LICENSE" },
+        { "path": "source copyright/license comments", "file": "ocr-libpng-source-NOTICES.txt", "url": "https://github.com/glennrp/libpng/tree/a37d4836519517bdce6cb9d956092321eca3e73b" }
+      ]
+    },
+    {
+      "name": "ocr/libjpeg",
+      "version": "6c0fcb8ddee365e7abc4d332662b06900612e923",
+      "license": "IJG",
+      "repository": "https://github.com/LuaDist/libjpeg",
+      "files": [
+        { "path": "README", "file": "ocr-libjpeg-README" },
+        { "path": "source copyright/license comments", "file": "ocr-libjpeg-source-NOTICES.txt", "url": "https://github.com/LuaDist/libjpeg/tree/6c0fcb8ddee365e7abc4d332662b06900612e923" }
+      ]
+    },
+    {
+      "name": "ocr/libwebp",
+      "version": "20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c",
+      "license": "BSD-3-Clause",
+      "repository": "https://github.com/webmproject/libwebp",
+      "files": [
+        { "path": "COPYING", "file": "ocr-libwebp-COPYING" },
+        { "path": "PATENTS", "file": "ocr-libwebp-PATENTS" },
+        { "path": "AUTHORS", "file": "ocr-libwebp-AUTHORS" },
+        { "path": "source copyright/license comments", "file": "ocr-libwebp-source-NOTICES.txt", "url": "https://github.com/webmproject/libwebp/tree/20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c/src" }
+      ]
+    },
+    {
+      "name": "ocr/leptonica",
+      "version": "4af068b56a9674da915debea4ed7e1b9885b17e8",
+      "license": "BSD-2-Clause",
+      "repository": "https://github.com/DanBloomberg/leptonica",
+      "files": [
+        { "path": "leptonica-license.txt", "file": "ocr-leptonica-license.txt" },
+        { "path": "source copyright/license comments", "file": "ocr-leptonica-source-NOTICES.txt", "url": "https://github.com/DanBloomberg/leptonica/tree/4af068b56a9674da915debea4ed7e1b9885b17e8/src" }
+      ]
+    },
+    {
+      "name": "ocr/tesseract",
+      "version": "2a9c1c49c360462733c386d2a44fcd22c4e21411",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/Balearica/tesseract",
+      "files": [
+        { "path": "LICENSE", "file": "ocr-tesseract-LICENSE" },
+        { "path": "AUTHORS", "file": "ocr-tesseract-AUTHORS" },
+        { "path": "source copyright/license comments", "file": "ocr-tesseract-source-NOTICES.txt", "url": "https://github.com/Balearica/tesseract/tree/2a9c1c49c360462733c386d2a44fcd22c4e21411/src" }
+      ]
+    },
+    {
+      "name": "ocr/emscripten-runtime",
+      "version": "4.0.15",
+      "revision": "09f52557f0d48b65b8c724853ed8f4e8bf80e669",
+      "license": "MIT OR NCSA",
+      "repository": "https://github.com/emscripten-core/emscripten",
+      "files": [
+        { "path": "LICENSE", "file": "ocr-emscripten-LICENSE" },
+        { "path": "AUTHORS", "file": "ocr-emscripten-AUTHORS" }
+      ]
+    },
+    {
+      "name": "ocr/emscripten-musl",
+      "version": "4.0.15",
+      "revision": "09f52557f0d48b65b8c724853ed8f4e8bf80e669",
+      "license": "MIT AND BSD-2-Clause AND BSD-3-Clause",
+      "repository": "https://github.com/emscripten-core/emscripten",
+      "files": [
+        { "path": "system/lib/libc/musl/COPYRIGHT", "file": "ocr-musl-COPYRIGHT" },
+        {
+          "path": "portable-source copyright/license comments",
+          "file": "ocr-musl-source-NOTICES.txt",
+          "url": "https://github.com/emscripten-core/emscripten/tree/09f52557f0d48b65b8c724853ed8f4e8bf80e669/system/lib/libc/musl/src"
+        }
+      ]
+    },
+    {
+      "name": "ocr/emscripten-compiler-rt",
+      "version": "4.0.15",
+      "revision": "09f52557f0d48b65b8c724853ed8f4e8bf80e669",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "repository": "https://github.com/emscripten-core/emscripten",
+      "files": [{ "path": "system/lib/compiler-rt/LICENSE.TXT", "file": "ocr-compiler-rt-LICENSE.TXT" }]
+    },
+    {
+      "name": "ocr/emscripten-llvm-libc",
+      "version": "4.0.15",
+      "revision": "09f52557f0d48b65b8c724853ed8f4e8bf80e669",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "repository": "https://github.com/emscripten-core/emscripten",
+      "files": [{ "path": "system/lib/llvm-libc/LICENSE.TXT", "file": "ocr-llvm-libc-LICENSE.TXT" }]
+    },
+    {
+      "name": "ocr/emscripten-libcxx",
+      "version": "4.0.15",
+      "revision": "09f52557f0d48b65b8c724853ed8f4e8bf80e669",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "repository": "https://github.com/emscripten-core/emscripten",
+      "files": [{ "path": "system/lib/libcxx/LICENSE.TXT", "file": "ocr-libcxx-LICENSE.TXT" }]
+    },
+    {
+      "name": "ocr/emscripten-libcxxabi",
+      "version": "4.0.15",
+      "revision": "09f52557f0d48b65b8c724853ed8f4e8bf80e669",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "repository": "https://github.com/emscripten-core/emscripten",
+      "files": [{ "path": "system/lib/libcxxabi/LICENSE.TXT", "file": "ocr-libcxxabi-LICENSE.TXT" }]
+    },
+    {
+      "name": "ocr/emscripten-libunwind",
+      "version": "4.0.15",
+      "revision": "09f52557f0d48b65b8c724853ed8f4e8bf80e669",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "repository": "https://github.com/emscripten-core/emscripten",
+      "files": [{ "path": "system/lib/libunwind/LICENSE.TXT", "file": "ocr-libunwind-LICENSE.TXT" }]
+    },
+    {
+      "name": "ocr/english-model",
+      "version": "1.0.0",
+      "revision": "e9f15884bc503cf905c8a1dbbc9cb14458152628",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/tesseract-ocr/tessdata_best",
+      "files": [
+        { "path": "LICENSE", "file": "ocr-tessdata-best-LICENSE" },
+        { "path": "README.md", "file": "ocr-tessdata-best-README.md" }
+      ]
+    },
+    {
+      "name": "ocr/worker/buffer",
+      "version": "6.0.3",
+      "revision": "f52dffd9df0445b93c0c9065c2f8f0f46b2c729a",
+      "license": "MIT",
+      "repository": "https://github.com/feross/buffer",
+      "files": [{ "path": "LICENSE", "file": "ocr-buffer-LICENSE" }]
+    },
+    {
+      "name": "ocr/worker/base64-js",
+      "version": "1.5.1",
+      "revision": "88957c9943c7e2a0f03cdf73e71d579e433627d3",
+      "license": "MIT",
+      "repository": "https://github.com/beatgammit/base64-js",
+      "files": [{ "path": "LICENSE", "file": "ocr-base64-js-LICENSE" }]
+    },
+    {
+      "name": "ocr/worker/ieee754",
+      "version": "1.2.1",
+      "revision": "b60d148be9cad718f9ff007c211c2427cdc180a4",
+      "license": "BSD-3-Clause",
+      "repository": "https://github.com/feross/ieee754",
+      "files": [{ "path": "LICENSE", "file": "ocr-ieee754-LICENSE" }]
+    },
+    {
+      "name": "ocr/worker/idb-keyval",
+      "version": "6.2.1",
+      "revision": "6695b178d3e1a6a6252d6d72bf8b1830253aadc1",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/jakearchibald/idb-keyval",
+      "files": [{ "path": "LICENCE", "file": "ocr-bundled-idb-keyval-LICENCE" }]
+    },
+    {
+      "name": "ocr/worker/wasm-feature-detect",
+      "version": "1.8.0",
+      "revision": "8bfe6691b0749b53d605f3220f15e68751c4b5b6",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/GoogleChromeLabs/wasm-feature-detect",
+      "files": [{ "path": "LICENSE", "file": "ocr-bundled-wasm-feature-detect-LICENSE" }]
+    },
+    {
+      "name": "ocr/worker/webpack-runtime",
+      "version": "5.98.0",
+      "revision": "de2199c7536af2fa756f9261a192a0515b156905",
+      "license": "MIT",
+      "repository": "https://github.com/webpack/webpack",
+      "files": [{ "path": "LICENSE", "file": "ocr-webpack-LICENSE" }]
+    },
+    {
+      "name": "tr46",
+      "version": "0.0.3",
+      "revision": "3a6f29721e7063b9ffd421e461a54beae6170001",
+      "license": "MIT AND Unicode-3.0",
+      "repository": "https://github.com/jsdom/tr46",
+      "files": [
+        { "path": "LICENSE.md", "file": "ocr-tr46-LICENSE.md" },
+        { "path": "Unicode IDNA 8.0.0 data provenance", "file": "ocr-tr46-Unicode-NOTICE.txt", "url": "https://www.unicode.org/Public/idna/8.0.0/IdnaMappingTable.txt" },
+        { "path": "Unicode data license, retrieved 2026-11-30", "file": "ocr-unicode-LICENSE.txt", "url": "https://www.unicode.org/license.txt" }
+      ]
+    }
+  ]
+}

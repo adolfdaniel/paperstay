@@ -1,6 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+async function verifyOfflineOcr(page: Page) {
+  await page.getByRole('button', { name: 'Clear session', exact: true }).click()
+  await page.getByLabel('Tool', { exact: true }).selectOption('ocr')
+  await page.locator('#files').setInputFiles(resolve('tests/fixtures/ocr-scanned.pdf'))
+  await page.getByLabel('Pages (for example 1-3, 5)').fill('2')
+  await page.locator('#acknowledge').check()
+  await page.getByRole('button', { name: 'Recognize English text', exact: true }).click()
+  await expect(page.locator('#download')).toBeVisible()
+  await expect(page.locator('#ocr-text')).toHaveValue(/SECOND SCANNED PAGE/)
+}
 
 test('the documented restrictive policy permits real local WASM and PDF.js workers', async ({ page, context }) => {
   const headers = readFileSync('scripts/static-headers.example', 'utf8')
@@ -22,6 +34,7 @@ test('the documented restrictive policy permits real local WASM and PDF.js worke
   await page.locator('#acknowledge').check()
   await page.getByRole('button', { name: 'Merge selected pages', exact: true }).click()
   await expect(page.locator('#download')).toBeVisible()
+  await verifyOfflineOcr(page)
 })
 
 test('a configured subpath serves offline engines and exports without root-path assets', async ({ page, context }) => {
@@ -43,10 +56,15 @@ test('a configured subpath serves offline engines and exports without root-path 
   })), noticeUrls)
   expect(notices).toHaveLength(2)
   expect(notices.every((notice) => notice.status === 200 && notice.text.includes('MIT License'))).toBe(true)
+  for (const marker of ['OCR distribution provenance', '--- ocr-tessdata-best-LICENSE ---',
+    '--- ocr-tesseract-LICENSE ---', '--- ocr-emscripten-LICENSE ---']) {
+    expect(notices.some((notice) => notice.text.includes(marker)), `Offline notices contain ${marker}`).toBe(true)
+  }
   await page.getByLabel('Tool', { exact: true }).selectOption('images')
   await page.locator('#files').setInputFiles(resolve('tests/fixtures/transparent.png'))
   await expect(page.locator('#documents > li')).toHaveCount(1)
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Convert images to PDF', exact: true }).click()
   await expect(page.locator('#download')).toBeVisible()
+  await verifyOfflineOcr(page)
 })

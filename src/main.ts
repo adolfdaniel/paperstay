@@ -14,6 +14,7 @@ import { Previews } from './previews'
 import type { PreviewEditing } from './previews'
 import { imagePixels, inspectImages, rasterize } from './image-tools'
 import { initOffline, OfflineError } from './offline'
+import { prepareOcr, recognizePdf } from './ocr'
 
 const tools = {
   merge: { title: 'Merge PDFs', action: 'Merge selected pages', download: 'Download merged PDF', base: 'merged', ext: 'pdf', single: false },
@@ -22,6 +23,7 @@ const tools = {
   organize: { title: 'Organize pages', action: 'Export organized PDF', download: 'Download organized PDF', base: 'organized', ext: 'pdf', single: true },
   images: { title: 'Images to PDF', action: 'Convert images to PDF', download: 'Download image PDF', base: 'images', ext: 'pdf', single: false },
   raster: { title: 'PDF to images', action: 'Export page images', download: 'Download page images', base: 'pages', ext: 'zip', single: true },
+  ocr: { title: 'Recognize text (OCR)', action: 'Recognize English text', download: 'Download recognized text', base: 'recognized', ext: 'txt', single: true },
 } as const
 type Tool = keyof typeof tools
 const toolDetails: Record<Tool, { hint: string; icon: string }> = {
@@ -31,6 +33,7 @@ const toolDetails: Record<Tool, { hint: string; icon: string }> = {
   organize: { hint: 'A new order for your pages', icon: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17h7m-3-3 3 3-3 3"/>' },
   images: { hint: 'Turn pictures into pages', icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1"/><path d="m3 17 5-5 4 4 3-3 6 6"/>' },
   raster: { hint: 'Take your pages as images', icon: '<path d="M8 3H4v18h16v-4M14 3h7v7m0-7-10 10M8 17h8"/>' },
+  ocr: { hint: 'Read text from scanned pages', icon: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M8 8h8m-4 0v9m-3 0h6"/>' },
 }
 const icon = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
@@ -141,6 +144,14 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
           Pages use their visible crop and rotation on white. One image downloads directly;
           multiple images form one ZIP. Maximum 16 million pixels per page and 40 MiB output.</p>
           </div>
+          <div id="ocr-options" class="tool-options" hidden>
+            <h2>English text, on your device.</h2>
+            <p id="ocr-engine-status" class="note" role="status"></p>
+            <p class="note">Recognize up to 5 selected pages at 150 DPI, with a 2-minute job limit
+              and 2 MiB text limit. Use clear, upright English scans; rotate pages in Organize first if needed.
+              Recognition can make mistakes, especially with handwriting, tables, or complex layouts.
+              Review the text against your source. This downloads plain text, not a searchable PDF.</p>
+          </div>
         </div>
         <div class="export-panel">
           <div class="section-heading">
@@ -162,6 +173,10 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
           </div>
           <p id="job-status" role="status"></p>
           <a id="download" class="download-action" hidden>Download merged PDF</a>
+          <div id="ocr-result" class="ocr-result" hidden>
+            <label for="ocr-text">Recognized text (review for mistakes)</label>
+            <textarea id="ocr-text" readonly spellcheck="false" autocomplete="off" rows="12"></textarea>
+          </div>
           <section id="result-next" class="result-next" aria-labelledby="next-heading" hidden>
             <h3 id="next-heading">One PDF, a few more possibilities.</h3>
             <p id="continue-note">Use this result as the only input for your next step, without downloading
@@ -186,7 +201,8 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
             Previews show source files, not exported results. Compatibility remains experimental.
             Use copies, not your only copy of an important document.</p>
           <p>Provisional limits: 20 files, 20 MiB combined, 200 output pages,
-            30 seconds per processing job. These are not guarantees against browser memory exhaustion.</p>
+            30 seconds per PDF/image job; OCR allows 5 selected pages and 2 minutes.
+            These are not guarantees against browser memory exhaustion.</p>
           <p>Documents are processed on your device and are not uploaded. The host can still
             log ordinary application requests. Browser storage can be evicted; clearing a session
             releases references but does not guarantee physical memory erasure.</p>
@@ -240,6 +256,8 @@ let outputBlob: Blob | undefined
 let outputExtension = 'pdf'
 let previousStep: { inputs: Input[]; tool: Tool; filename: string } | undefined
 let previewAssets: Awaited<ReturnType<typeof preparePreviews>> | undefined
+let ocrAssets: Awaited<ReturnType<typeof prepareOcr>> | undefined
+let ocrFailure = ''
 let offline: { beforeJob(): Promise<void>; refresh(): void } | undefined
 
 function current() { return tools[tool.value as Tool] }
@@ -247,7 +265,7 @@ function compatible(input: Input) { return input.kind === (tool.value === 'image
 function defaultName() { return `${current().base}.${current().ext}` }
 
 function downloadName(): string {
-  return outputName(filename.value.replace(/\.(pdf|zip|png|jpe?g)$/i, ''), current().base)
+  return outputName(filename.value.replace(/\.(pdf|zip|png|jpe?g|txt)$/i, ''), current().base)
     .replace(/\.pdf$/, `.${outputExtension}`)
 }
 
@@ -258,6 +276,8 @@ function discardOutput(): void {
   download.hidden = true
   download.removeAttribute('href')
   element('result-next').hidden = true
+  element('ocr-result').hidden = true
+  element<HTMLTextAreaElement>('ocr-text').value = ''
 }
 
 function invalidate(): void {
@@ -315,6 +335,7 @@ function update(): void {
   filename.disabled = busy
   merge.disabled = busy || !processor || !inputs.length || !acknowledgment.checked ||
     inputs.some((input) => input.previewError || !compatible(input)) || (config.single && inputs.length !== 1) ||
+    (tool.value === 'ocr' && !ocrAssets) ||
     (tool.value === 'organize' && !inputs[0]?.plan.length)
   merge.textContent = config.action
   download.textContent = config.download
@@ -329,9 +350,15 @@ function update(): void {
           ? 'Add JPEG/PNG images and arrange their page order.'
           : tool.value === 'merge'
             ? 'Combine the selected pages from each PDF in the visible file order.'
+            : tool.value === 'ocr'
+              ? 'Turn scanned PDF pages into selectable text, without uploading them. Choose up to 5 pages.'
             : 'Choose one PDF and enter page ranges. Overlaps select each page once, in document order.'
   element('image-options').hidden = tool.value !== 'images'
   element('raster-options').hidden = tool.value !== 'raster'
+  element('ocr-options').hidden = tool.value !== 'ocr'
+  element('ocr-engine-status').textContent = ocrAssets
+    ? 'Local English OCR engine ready. No language downloads are needed while processing.'
+    : ocrFailure || 'Preparing the local English OCR engine...'
   for (const id of ['page-size', 'orientation', 'image-format', 'image-dpi', 'image-quality']) {
     element<HTMLInputElement | HTMLSelectElement>(id).disabled = busy
   }
@@ -701,12 +728,13 @@ merge.addEventListener('click', async () => {
   if (!processor || operation || !acknowledgment.checked || inputs.some((input) => input.previewError)) return
   const mode = tool.value as Tool
   if (!inputs.length || inputs.some((input) => !compatible(input)) ||
-    (current().single && inputs.length !== 1) || (mode === 'organize' && !inputs[0].plan.length)) return
+    (current().single && inputs.length !== 1) || (mode === 'organize' && !inputs[0].plan.length) ||
+    (mode === 'ocr' && !ocrAssets)) return
   previews?.clear()
   discardOutput()
   const controller = new AbortController()
   let timedOut = false
-  const deadline = window.setTimeout(() => { timedOut = true; controller.abort() }, 30_000)
+  const deadline = window.setTimeout(() => { timedOut = true; controller.abort() }, mode === 'ocr' ? 120_000 : 30_000)
   operation = controller
   update()
   status.textContent = `${current().title}: processing locally...`
@@ -718,6 +746,7 @@ merge.addEventListener('click', async () => {
       throw new ProcessingError('limit')
     }
     let output: Uint8Array<ArrayBuffer>
+    let recognized: { text: string; emptyPages: number[] } | undefined
     outputExtension = current().ext
     if (mode === 'raster') {
       if (!previewAssets) throw new ProcessingError('engine')
@@ -735,6 +764,15 @@ merge.addEventListener('click', async () => {
         if (!('bytes' in result)) throw new ProcessingError('engine')
         output = result.bytes
       }
+    } else if (mode === 'ocr') {
+      if (!previewAssets || !ocrAssets) throw new ProcessingError('engine')
+      recognized = await recognizePdf(inputs[0].file, inputs[0].pages, selections[0], previewAssets, ocrAssets,
+        controller.signal, (page, fraction) => {
+          if (operation === controller && !controller.signal.aborted) {
+            status.textContent = `Recognizing English text: page ${page}, ${Math.round(fraction * 100)}%.`
+          }
+        })
+      output = new TextEncoder().encode(recognized.text)
     } else {
       let result
       if (mode === 'images') {
@@ -755,7 +793,7 @@ merge.addEventListener('click', async () => {
     }
     if (operation !== controller) return
     if (controller.signal.aborted) throw new ProcessingError('cancelled')
-    const mime = outputExtension === 'pdf' ? 'application/pdf' : outputExtension === 'zip'
+    const mime = outputExtension === 'txt' ? 'text/plain;charset=utf-8' : outputExtension === 'pdf' ? 'application/pdf' : outputExtension === 'zip'
       ? 'application/zip' : outputExtension === 'png' ? 'image/png' : 'image/jpeg'
     const blob = new Blob([output], { type: mime })
     const url = URL.createObjectURL(blob)
@@ -765,7 +803,14 @@ merge.addEventListener('click', async () => {
     download.download = downloadName()
     download.hidden = false
     continueTool.value = mode === 'organize' ? 'extract' : 'organize'
-    status.textContent = outputExtension === 'pdf'
+    if (recognized) {
+      element<HTMLTextAreaElement>('ocr-text').value = recognized.text
+      element('ocr-result').hidden = false
+    }
+    status.textContent = recognized
+      ? `Complete. Review the recognized text for mistakes, then download it.${recognized.emptyPages.length
+        ? ` No text recognized on ${recognized.emptyPages.length} selected page(s).` : ''}`
+      : outputExtension === 'pdf'
       ? 'Complete. Download your result, or continue with this PDF in another tool.'
       : 'Complete. Download your result.'
     download.focus()
@@ -784,6 +829,13 @@ merge.addEventListener('click', async () => {
 })
 
 async function start(): Promise<void> {
+  void prepareOcr().then((assets) => {
+    ocrAssets = assets
+    update()
+  }, () => {
+    ocrFailure = 'English OCR assets are unavailable. Reload to prepare them again; the other PDF tools still work.'
+    update()
+  })
   const offlineReady = initOffline(element('offline'), () => Boolean(operation || inputs.length || previousStep))
     .then((state) => { offline = state })
   let prepared: Processor | undefined

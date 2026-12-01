@@ -114,10 +114,28 @@ image-size cap. The preview module also observes worker stream errors: this pinn
 PDF.js version can otherwise resolve a partially rendered page after a stream
 error, even with strict error handling enabled.
 
-Each processing job has a 30-second deadline. Success, failure, cancellation, and
+Each PDF/image processing job has a 30-second deadline. Success, failure, cancellation, and
 timeout terminate its worker, discarding the WASM high-water allocation. Original
 File references remain in the page for retry until the session is cleared.
 Only one inspection/export job runs at a time.
+
+English OCR is an explicit later extension. It uses pinned Tesseract.js/core 7.0.0
+with the portable LSTM core and the English integer model, not the Rust engine.
+Up to five selected PDF pages are rendered sequentially at 150 DPI and recognized
+in a dedicated disposable worker. OCR has a two-minute overall deadline and
+2 MiB text limit; existing input, PDF rendering, and canvas limits still apply.
+All worker/core/model requests start independently at application startup;
+the existing tools do not wait for them. Bytes are self-hosted and SHA-256-checked
+before recognition. Workers receive WASM and language bytes from memory, cannot fetch
+HTTP assets, and use no IndexedDB language cache. Results are approximate plain
+text, not searchable PDFs. This does not establish accuracy on arbitrary scans
+or safe mobile/browser-process memory ceilings; the native OCR core is compiled
+C/C++, not memory-safe Rust.
+
+The English model is [upstream-integerized tessdata_best](https://github.com/naptha/tessdata/commit/b86746569320a6103cea84cc2b8d9ee74f0f45d3)
+under [Apache-2.0](https://github.com/tesseract-ocr/tessdata_best/blob/e9f15884bc503cf905c8a1dbbc9cb14458152628/LICENSE).
+Paperstay copies the compressed model bytes unchanged. Model provenance and
+native/runtime license notices are included in the distributed third-party notices.
 
 These are provisional development guards, not measured safe desktop/mobile
 budgets. The parser can allocate before object-count checks, per-stream bounds

@@ -87,11 +87,26 @@ PDF-to-image options:
 - State that exported images do not retain selectable text or PDF accessibility
   structure.
 
+OCR extension (explicitly requested after the initial six tools):
+
+- Recognize upright English scanned-PDF pages into UTF-8 plain text, not a
+  searchable PDF or guaranteed transcription.
+- Reuse strict PDF admission, one-based range selection, and result continuation.
+- Render and recognize sequentially at 150 DPI; at most five selected pages,
+  two minutes per OCR job, and 2 MiB of text.
+- Self-host pinned worker, portable LSTM WASM, and English model assets, prepare
+  and verify them before recognition, and disable worker HTTP fallback
+  and language-data persistence. Start static downloads at application startup,
+  independently of document operations and without blocking the existing tools.
+- Cancellation, failure, or timeout must terminate OCR/PDF workers and discard
+  partial text. Surface uncertainty and require review of recognition results.
+- Failure to prepare OCR must not disable the existing PDF tools.
+
 ## 5. Explicit non-goals
 
 The first release does not provide:
 
-- Compression, OCR, true redaction, or sanitization guarantees.
+- Compression, true redaction, or sanitization guarantees.
 - Password protection, password removal, or encrypted-document processing.
 - Editing existing text as in a word processor.
 - Office document conversions.

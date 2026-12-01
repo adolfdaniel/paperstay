@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, relative, resolve } from 'node:path'
@@ -20,6 +21,7 @@ const notices = [
   'This inventory includes the resolved Rust build dependency graph, not just code linked into the WASM output.',
   'Rust standard-library notices are distributed separately in Rust-COPYRIGHT-library.html.',
   'PDF.js font/CMap/decoder notices are also distributed with their corresponding assets.',
+  'OCR notices include the installed JavaScript dependency graph, embedded browser-worker modules, native core libraries, system runtime, and English model.',
 ]
 const inventory = []
 
@@ -44,11 +46,41 @@ for (const pkg of packages) {
   inventory.push({ name: pkg.name, version: pkg.version, license: pkg.license, repository: pkg.repository })
 }
 
-for (const name of ['pdfjs-dist', 'fflate']) {
-  const directory = name === 'fflate'
-    ? dirname(dirname(require.resolve(name))) : dirname(require.resolve(`${name}/package.json`))
-  const pkg = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
-  notices.push(`\n${'='.repeat(72)}\n${name} ${pkg.version}\nLicense: ${pkg.license}\n${await readFile(join(directory, 'LICENSE'), 'utf8')}`)
+const ocrSources = JSON.parse(await readFile(new URL('./licenses/ocr-sources.json', import.meta.url), 'utf8'))
+for (const [name, version] of Object.entries(ocrSources.packages)) {
+  const pkg = JSON.parse(await readFile(require.resolve(`${name}/package.json`), 'utf8'))
+  if (pkg.version !== version) throw new Error(`Review OCR distribution notices for ${name} ${pkg.version}.`)
+}
+const englishDirectory = dirname(require.resolve('@tesseract.js-data/eng/package.json'))
+const english = await readFile(join(englishDirectory, '4.0.0_best_int/eng.traineddata.gz'))
+const modelBlob = createHash('sha1').update(`blob ${english.length}\0`).update(english).digest('hex')
+if (modelBlob !== '730a6a59010b9440e38dd85f9fe6b6bf0637e6eb') {
+  throw new Error('English model differs from its verified upstream source; review its provenance and license.')
+}
+
+const npmPackages = new Map()
+async function visitNpm(name, from = require) {
+  const path = from.resolve(`${name}/package.json`)
+  if (npmPackages.has(path)) return
+  const pkg = JSON.parse(await readFile(path, 'utf8'))
+  npmPackages.set(path, { directory: dirname(path), pkg })
+  const nested = createRequire(path)
+  for (const dependency of Object.keys(pkg.dependencies ?? {}).sort()) await visitNpm(dependency, nested)
+}
+for (const name of ['pdfjs-dist', 'fflate', 'tesseract.js']) await visitNpm(name)
+
+for (const { directory, pkg } of [...npmPackages.values()].sort((a, b) =>
+  a.pkg.name.localeCompare(b.pkg.name) || a.pkg.version.localeCompare(b.pkg.version),
+)) {
+  const { name, version } = pkg
+  const files = (await readdir(directory, { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && /^(licen[cs]e|copying|copyright|notice|unlicense)(?:[._-]|$)/i.test(entry.name))
+    .map((entry) => entry.name).sort()
+  const supplemental = ocrSources.components.find((component) => component.name === name && component.version === version)
+  const license = supplemental?.license ?? pkg.license
+  if (!license || (!files.length && !supplemental)) throw new Error(`Missing license/notice for ${name} ${version}`)
+  notices.push(`\n${'='.repeat(72)}\n${name} ${version}\nLicense: ${license}`)
+  for (const file of files) notices.push(`\n--- ${name}/${file} ---\n${await readFile(join(directory, file), 'utf8')}`)
   if (name === 'pdfjs-dist') {
     for (const folder of ['cmaps', 'standard_fonts', 'wasm']) {
       for (const file of (await readdir(join(directory, folder))).filter((file) => /license/i.test(file)).sort()) {
@@ -56,7 +88,48 @@ for (const name of ['pdfjs-dist', 'fflate']) {
       }
     }
   }
-  inventory.push({ name, version: pkg.version, license: pkg.license })
+  if (name === 'tesseract.js') {
+    for (const file of ['worker.min.js.LICENSE.txt', 'tesseract.min.js.LICENSE.txt']) {
+      notices.push(`\n--- ${name}/dist/${file} ---\n${await readFile(join(directory, 'dist', file), 'utf8')}`)
+    }
+  }
+  inventory.push({ name, version, license, repository: pkg.repository })
+}
+
+notices.push(`\n${'='.repeat(72)}\nOCR distribution provenance\n\n${ocrSources.provenance.join('\n\n')}`)
+inventory.push({
+  name: '@tesseract.js-data/eng', version: '1.0.0', license: 'Apache-2.0',
+  packageDeclaredLicense: 'MIT',
+  packageFiles: ['4.0.0_best_int/eng.traineddata.gz'],
+  distributedFiles: ['ocr/7.0.0/eng.traineddata.bin'],
+  repository: 'https://github.com/naptha/tessdata',
+  revision: 'b86746569320a6103cea84cc2b8d9ee74f0f45d3',
+  note: 'Model license follows tessdata_best, not the package wrapper metadata. See OCR distribution provenance.',
+})
+for (const component of ocrSources.components) {
+  const revision = component.revision ?? component.version
+  if (!component.license || !component.files.length || !/^[a-f0-9]{40}$/.test(revision)) {
+    throw new Error(`Incomplete OCR notice provenance: ${component.name}`)
+  }
+  const sources = []
+  notices.push(`\n${'='.repeat(72)}\n${component.name} ${component.version}\nLicense: ${component.license}\nRepository: ${component.repository}\nRevision: ${revision}`)
+  for (const file of component.files) {
+    if (basename(file.file) !== file.file) throw new Error(`Invalid OCR notice filename: ${file.file}`)
+    const url = file.url ?? (component.repository.startsWith('https://gitlab.com/')
+      ? `${component.repository}/-/raw/${revision}/${file.path}`
+      : `${component.repository.replace('https://github.com/', 'https://raw.githubusercontent.com/')}/${revision}/${file.path}`)
+    const text = await readFile(new URL(`./licenses/${file.file}`, import.meta.url), 'utf8')
+    if (!text.trim() || /<!doctype html|<html\b/i.test(text)) throw new Error(`Invalid OCR notice: ${file.file}`)
+    notices.push(`\n--- ${file.file} ---\nSource: ${url}${file.extract ? `\nExcerpt: ${file.extract}` : ''}\n\n${text}`)
+    sources.push({ path: file.path, url, sha256: createHash('sha256').update(text).digest('hex') })
+  }
+  const item = {
+    name: component.name, version: component.version, license: component.license,
+    repository: component.repository, revision, sources,
+  }
+  const existing = inventory.find((entry) => entry.name === item.name && entry.version === item.version)
+  if (existing) Object.assign(existing, item)
+  else inventory.push(item)
 }
 
 await mkdir(destination, { recursive: true })

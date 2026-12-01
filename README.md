@@ -16,6 +16,7 @@ This is a public experimental preview, not a compatibility or stable-release gua
 | Organize | One PDF with reordered, deleted, or relatively rotated pages |
 | Images to PDF | JPEG/PNG images fitted to image-sized, A4, or Letter pages |
 | PDF to images | PNG/JPEG at 72, 150, or 300 DPI; multiple pages in one ZIP |
+| Recognize text (OCR) | English scanned-PDF pages as UTF-8 plain text |
 
 Ranges deduplicate overlaps and retain source page order. Open **Preview pages**
 to check pages for Merge, Extract, Split, or PDF-to-images; checkboxes and range
@@ -36,6 +37,18 @@ and ZIP/image results are download-only.
 Only an explicit appearance preference is saved in local storage; choosing System
 removes it. Document contents, names, edits, and results are never saved there.
 PDF preview colors are unchanged in dark mode.
+
+OCR uses a self-hosted Tesseract WASM worker and English model, prepared in memory
+at startup without blocking the other tools. Recognition is enabled only after
+the assets pass integrity checks. This adds about 9.8 MB to application/offline downloads.
+No CDN, document upload, worker network fallback, or Tesseract IndexedDB cache is
+used during recognition. Missing OCR assets disable only OCR, not the other tools.
+Select up to five pages per job; recognition uses 150 DPI, a two-minute deadline,
+and a 2 MiB text limit. Pages are rendered and recognized one at a time. Review the
+text for mistakes: English upright printed scans work best; handwriting, tables,
+layout, and other languages are not guaranteed. Output is plain text, **not a
+searchable PDF**. For image files, use Images to PDF, then continue its result
+into OCR. OCR has higher CPU/memory needs and remains experimental.
 
 Thumbnails reflect working rotations in Organize. Opening a larger view shows the
 original **source** page, not an exported result, and does not change selection.
