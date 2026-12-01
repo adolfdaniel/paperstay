@@ -35,6 +35,12 @@ const toolDetails: Record<Tool, { hint: string; icon: string }> = {
 const icon = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
 
+const themeKey = 'paperstay-appearance'
+function applyAppearance(value: string): void {
+  document.documentElement.dataset.theme = ['light', 'dark'].includes(value) ? value : 'system'
+}
+try { applyAppearance(localStorage.getItem(themeKey) ?? 'system') } catch { applyAppearance('system') }
+
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <div class="app-shell">
     <a class="skip-link" href="#workspace">Skip to workspace</a>
@@ -45,6 +51,12 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       </a>
       <span class="brand-caption">Less paperwork. More peace of mind.</span>
       <span class="privacy-badge">${icon('<rect x="6" y="10" width="12" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>')}Files stay on your device</span>
+      <div class="appearance-control">
+        <label for="appearance">Appearance</label>
+        <select id="appearance">
+          <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+        </select>
+      </div>
     </header>
     <main class="workspace-layout">
       <aside class="sidebar" aria-label="Workspace controls">
@@ -84,6 +96,12 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
           <li><span>03</span> Save a fresh copy</li>
         </ol>
         <div class="workspace-body">
+          <div id="previous-step" class="previous-step" hidden>
+            <strong>Keep going, without starting over.</strong>
+            <p>Back replaces the current workspace with your previous step, including its page edits.
+              Only one previous step is kept in memory; Clear session releases it.</p>
+            <button id="back-step" type="button">Back to previous step</button>
+          </div>
           <div class="section-heading">
             <h2>Your files</h2>
             <p id="session-summary">A clean slate. Your originals stay untouched.</p>
@@ -144,6 +162,22 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
           </div>
           <p id="job-status" role="status"></p>
           <a id="download" class="download-action" hidden>Download merged PDF</a>
+          <section id="result-next" class="result-next" aria-labelledby="next-heading" hidden>
+            <h3 id="next-heading">One PDF, a few more possibilities.</h3>
+            <p id="continue-note">Use this result as the only input for your next step, without downloading
+              or adding it again. Your current workspace becomes the previous step.
+              Download intermediate copies if you want to keep them.</p>
+            <div class="actions">
+              <div class="next-tool">
+                <label for="continue-tool">Use this result in</label>
+                <select id="continue-tool">
+                  ${Object.entries(tools).filter(([key]) => key !== 'images').map(([key, config]) =>
+                    `<option value="${key}"${key === 'organize' ? ' selected' : ''}>${config.title}</option>`).join('')}
+                </select>
+              </div>
+              <button id="continue-result" type="button" aria-describedby="continue-note">Continue with this PDF</button>
+            </div>
+          </section>
         </div>
         <details class="compatibility-note">
           <summary>Before you begin: compatibility &amp; limits</summary>
@@ -182,6 +216,18 @@ const clear = element<HTMLButtonElement>('clear')
 const status = element<HTMLParagraphElement>('job-status')
 const engineStatus = element<HTMLParagraphElement>('engine-status')
 const download = element<HTMLAnchorElement>('download')
+const appearance = element<HTMLSelectElement>('appearance')
+appearance.value = document.documentElement.dataset.theme!
+appearance.addEventListener('change', () => {
+  applyAppearance(appearance.value)
+  try {
+    if (appearance.value === 'system') localStorage.removeItem(themeKey)
+    else localStorage.setItem(themeKey, appearance.value)
+  } catch { /* Appearance still works when browser storage is unavailable. */ }
+})
+const continueTool = element<HTMLSelectElement>('continue-tool')
+const continueResult = element<HTMLButtonElement>('continue-result')
+const backStep = element<HTMLButtonElement>('back-step')
 
 type Input = { id: string; file: File; kind: 'pdf' | 'image'; pages: number; range: string;
   plan: { page: number; rotation: number }[]; previewError?: boolean; textPlanOpen?: boolean }
@@ -190,7 +236,9 @@ let processor: Processor | undefined
 let previews: Previews | undefined
 let operation: AbortController | undefined
 let outputUrl: string | undefined
+let outputBlob: Blob | undefined
 let outputExtension = 'pdf'
+let previousStep: { inputs: Input[]; tool: Tool; filename: string } | undefined
 let previewAssets: Awaited<ReturnType<typeof preparePreviews>> | undefined
 let offline: { beforeJob(): Promise<void>; refresh(): void } | undefined
 
@@ -206,8 +254,10 @@ function downloadName(): string {
 function discardOutput(): void {
   if (outputUrl) URL.revokeObjectURL(outputUrl)
   outputUrl = undefined
+  outputBlob = undefined
   download.hidden = true
   download.removeAttribute('href')
+  element('result-next').hidden = true
 }
 
 function invalidate(): void {
@@ -287,7 +337,15 @@ function update(): void {
   }
   list.setAttribute('aria-label', tool.value === 'merge' ? 'PDF merge order' : 'Tool input order')
   cancel.disabled = !busy
-  clear.disabled = !inputs.length && !busy && !outputUrl
+  clear.disabled = !inputs.length && !busy && !outputUrl && !previousStep
+  element('previous-step').hidden = !previousStep
+  backStep.disabled = busy
+  element('result-next').hidden = !outputBlob || outputExtension !== 'pdf'
+  const tooLarge = Boolean(outputBlob && outputBlob.size > MAX_INPUT_BYTES)
+  continueResult.disabled = continueTool.disabled = busy || !outputBlob || tooLarge
+  element('continue-note').textContent = tooLarge
+    ? 'This result exceeds the 20 MiB input limit for another step. Download it instead; your current files are unchanged.'
+    : 'Use this result as the only input for your next step, without downloading or adding it again. Your current workspace becomes the previous step. Download intermediate copies if you want to keep them.'
   element('file-drop').classList.toggle('has-files', inputs.length > 0)
   const bytes = inputs.reduce((total, input) => total + input.file.size, 0)
   element('session-summary').textContent = inputs.length
@@ -567,6 +625,7 @@ clear.addEventListener('click', () => {
   operation?.abort()
   operation = undefined
   inputs = []
+  previousStep = undefined
   picker.value = ''
   outputExtension = current().ext
   filename.value = defaultName()
@@ -574,6 +633,68 @@ clear.addEventListener('click', () => {
   status.textContent = 'Session cleared. Your originals have not changed.'
   render()
   picker.focus()
+})
+
+backStep.addEventListener('click', () => {
+  if (operation || !previousStep) return
+  previews?.clear()
+  inputs = previousStep.inputs
+  tool.value = previousStep.tool
+  filename.value = previousStep.filename
+  previousStep = undefined
+  outputExtension = current().ext
+  invalidate()
+  status.textContent = 'Previous step restored, including its page edits. Review and acknowledge before exporting again.'
+  render()
+  element('workspace').focus()
+})
+
+continueResult.addEventListener('click', async () => {
+  if (!processor || operation || !outputBlob || outputExtension !== 'pdf' || outputBlob.size > MAX_INPUT_BYTES) return
+  const target = continueTool.value as Tool
+  if (!(target in tools) || target === 'images') return
+  const file = new File([outputBlob], downloadName(), { type: 'application/pdf' })
+  const controller = new AbortController()
+  let timedOut = false
+  const deadline = window.setTimeout(() => { timedOut = true; controller.abort() }, 30_000)
+  operation = controller
+  update()
+  status.textContent = 'Checking this result locally before the next step...'
+  let added: Input | undefined
+  try {
+    await offline?.beforeJob()
+    const bytes = await readInputs([file], controller.signal)
+    const result = await processor.run({ type: 'inspect', inputs: bytes }, controller.signal)
+    if (operation !== controller) return
+    if (controller.signal.aborted) throw new ProcessingError('cancelled')
+    if (result.type !== 'inspect' || result.documents.length !== 1) throw new ProcessingError('engine')
+    const pages = result.documents[0].pages
+    added = {
+      id: crypto.randomUUID(), file, kind: 'pdf', pages, range: `1-${pages}`,
+      plan: Array.from({ length: pages }, (_, page) => ({ page: page + 1, rotation: 0 })),
+    }
+    previews?.clear()
+    previousStep = { inputs, tool: tool.value as Tool, filename: filename.value }
+    inputs = [added]
+    tool.value = target
+    outputExtension = current().ext
+    filename.value = defaultName()
+    invalidate()
+    status.textContent = `Your result is ready in ${current().title}. Edits from the last export are now part of this PDF. Review and acknowledge before exporting again.`
+  } catch (error) {
+    if (operation === controller) status.textContent = `${explain(timedOut ? new ProcessingError('timeout') :
+      controller.signal.aborted ? new ProcessingError('cancelled') : error)} Your previous workspace and download are unchanged.`
+  } finally {
+    window.clearTimeout(deadline)
+    if (operation === controller) {
+      operation = undefined
+      render()
+      if (added) {
+        element('workspace').focus()
+        element<HTMLButtonElement>(`preview-${added.id}`).click()
+      }
+    }
+  }
 })
 
 merge.addEventListener('click', async () => {
@@ -636,11 +757,17 @@ merge.addEventListener('click', async () => {
     if (controller.signal.aborted) throw new ProcessingError('cancelled')
     const mime = outputExtension === 'pdf' ? 'application/pdf' : outputExtension === 'zip'
       ? 'application/zip' : outputExtension === 'png' ? 'image/png' : 'image/jpeg'
-    outputUrl = URL.createObjectURL(new Blob([output], { type: mime }))
+    const blob = new Blob([output], { type: mime })
+    const url = URL.createObjectURL(blob)
+    outputBlob = blob
+    outputUrl = url
     download.href = outputUrl
     download.download = downloadName()
     download.hidden = false
-    status.textContent = 'Complete. Download your result.'
+    continueTool.value = mode === 'organize' ? 'extract' : 'organize'
+    status.textContent = outputExtension === 'pdf'
+      ? 'Complete. Download your result, or continue with this PDF in another tool.'
+      : 'Complete. Download your result.'
     download.focus()
   } catch (error) {
     if (operation === controller) {
@@ -657,7 +784,7 @@ merge.addEventListener('click', async () => {
 })
 
 async function start(): Promise<void> {
-  const offlineReady = initOffline(element('offline'), () => Boolean(operation || inputs.length))
+  const offlineReady = initOffline(element('offline'), () => Boolean(operation || inputs.length || previousStep))
     .then((state) => { offline = state })
   let prepared: Processor | undefined
   try {

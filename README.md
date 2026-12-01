@@ -24,6 +24,19 @@ longer files. In **Organize**, drag thumbnail handles with a mouse or touch to
 reorder, or use keyboard-accessible move buttons. Rotate or delete pages directly
 on their cards; restore the original plan from the file list.
 
+Switch tools without adding the same source files again. After exporting a PDF,
+**Use this result in** and **Continue with this PDF** carry its edits into the next
+tool, replacing the active inputs only after the result passes local inspection.
+**Back to previous step** restores the prior inputs, tool, filename, and page edits.
+Only one previous step is retained in memory, not a full undo history. Clear session
+releases it along with the active files. PDF results above the 20 MiB input limit
+and ZIP/image results are download-only.
+
+**Appearance** follows the system by default, with explicit Light and Dark options.
+Only an explicit appearance preference is saved in local storage; choosing System
+removes it. Document contents, names, edits, and results are never saved there.
+PDF preview colors are unchanged in dark mode.
+
 Thumbnails reflect working rotations in Organize. Opening a larger view shows the
 original **source** page, not an exported result, and does not change selection.
 Offline installation is explicit; see below.
