@@ -3,6 +3,62 @@ import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+test('launcher artwork stays legible at taskbar sizes and preserves maskable safe zones offline', async ({ page, context }) => {
+  await page.goto(process.env.LOCAL_PDF_BASE || '/')
+  await expect(page.locator('#engine-status')).toContainText('engine ready')
+  await page.getByRole('button', { name: 'Prepare offline', exact: true }).click()
+  await expect(page.locator('#offline-status')).toContainText('Ready offline', { timeout: 120_000 })
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.locator('#engine-status')).toContainText('engine ready')
+  await page.locator('header img').evaluate((image: HTMLImageElement) => image.decode())
+  const icons = await page.evaluate(async () => {
+    const manifestUrl = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!.href
+    const manifest = await (await fetch(manifestUrl)).json() as {
+      icons: { src: string; type: string; purpose?: string }[]
+    }
+    const measure = async (url: string, size: number) => {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = size
+      const context = canvas.getContext('2d')!
+      context.drawImage(image, 0, 0, size, size)
+      const { data } = context.getImageData(0, 0, size, size)
+      let left = size, top = size, right = -1, bottom = -1, opaque = true, safe = true
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const offset = (y * size + x) * 4
+        if (data[offset + 3] !== 255) opaque = false
+        if (data[offset + 3] < 128 || Math.min(data[offset], data[offset + 1], data[offset + 2]) < 180) continue
+        left = Math.min(left, x); right = Math.max(right, x)
+        top = Math.min(top, y); bottom = Math.max(bottom, y)
+        if (Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) > size * 0.4) safe = false
+      }
+      return { width: right - left + 1, height: bottom - top + 1, nativeWidth: image.naturalWidth, opaque, safe }
+    }
+    const normal = await Promise.all(manifest.icons.filter((icon) =>
+      !icon.purpose || icon.purpose.split(' ').includes('any')).map(async (icon) => ({
+        ...icon, ...await measure(new URL(icon.src, manifestUrl).href, 32),
+      })))
+    const maskable = await Promise.all(manifest.icons.filter((icon) => icon.purpose === 'maskable')
+      .map((icon) => measure(new URL(icon.src, manifestUrl).href, 512)))
+    const touch = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')
+    return { normal, maskable, touch: touch ? await measure(touch.href, 180) : null }
+  })
+  expect(icons.normal.length).toBeGreaterThan(0)
+  for (const icon of icons.normal) {
+    expect(icon.width, `${icon.src}: paper width at 32px`).toBeGreaterThanOrEqual(18)
+    expect(icon.height, `${icon.src}: paper height at 32px`).toBeGreaterThanOrEqual(24)
+    expect(icon.purpose).toBe('any')
+  }
+  expect(icons.normal.filter((icon) => icon.type === 'image/png').map((icon) => icon.nativeWidth).sort())
+    .toEqual([192, 512])
+  expect(icons.maskable).toHaveLength(1)
+  expect(icons.maskable[0]).toMatchObject({ nativeWidth: 512, opaque: true, safe: true })
+  expect(icons.touch).toMatchObject({ nativeWidth: 180, opaque: true })
+})
+
 async function verifyOfflineOcr(page: Page) {
   await page.getByRole('button', { name: 'Clear session', exact: true }).click()
   await page.getByLabel('Tool', { exact: true }).selectOption('ocr')

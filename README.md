@@ -153,6 +153,10 @@ a service worker. Where supported, **Install app** opens the browser's installat
 prompt after preparation. Other browsers can use their menu: Safari offers
 Add to Dock on desktop or Add to Home Screen on iOS.
 
+Installed launcher icons can remain cached after a site update. If an icon stays
+outdated after updating the app, remove and reinstall the installed app from your
+browser. Download any current work before closing or reinstalling.
+
 Only the immutable application allowlist is cached, including WASM, PDF.js auxiliary
 assets, icons, and license notices. Every entry is SHA-256 verified before a version
 becomes ready; partial installations are discarded. Document bytes, names, page

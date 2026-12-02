@@ -49,7 +49,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     <a class="skip-link" href="#workspace">Skip to workspace</a>
     <header class="app-header">
       <a class="brand" href="#workspace" aria-label="Paperstay workspace">
-        <img src="${import.meta.env.BASE_URL}icons/icon.svg" width="40" height="40" alt="" />
+        <img src="${import.meta.env.BASE_URL}icons/app-icon.svg" width="40" height="40" alt="" />
         <span>paperstay<span class="brand-dot">.</span></span>
       </a>
       <span class="brand-caption">Less paperwork. More peace of mind.</span>
