@@ -101,6 +101,19 @@ h1 { margin: 0 0 0.7rem; font-size: clamp(2rem, 3.4vw, 3rem); font-weight: 650; 
 .drop-note { margin: 0; color: var(--muted); font-size: 0.8rem; }
 .file-drop input { display: block; width: min(100%, 24rem); margin: 1.2rem auto 0; color: var(--muted); font-size: 0.8rem; }
 .file-drop input::file-selector-button { margin-right: 0.75rem; padding: 0.7rem 0.9rem; border: 0; border-radius: 0.4rem; background: var(--green); color: var(--on-green); font: inherit; cursor: pointer; }
+.file-message { max-width: 24rem; margin: 0.9rem auto 0; font-size: 0.8rem; }
+.file-message:empty { display: none; }
+.file-loading { max-width: 24rem; margin: 1rem auto 0; padding: 0.9rem 1rem; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--paper); overflow-wrap: anywhere; }
+.file-loading p { margin: 0; font-size: 0.8rem; }
+#file-loading-name { font-weight: 650; }
+#file-loading-detail { color: var(--muted); }
+.file-loading button { margin-top: 0.75rem; }
+.file-loading progress { display: block; appearance: none; width: 100%; height: 0.5rem; margin: 0.65rem 0; border: 0; border-radius: 0.25rem; background: var(--control-line); overflow: hidden; }
+.file-loading progress::-webkit-progress-bar { background: transparent; }
+.file-loading progress::-webkit-progress-value { background: var(--green); }
+.file-loading progress::-moz-progress-bar { background: var(--green); }
+.file-loading progress:indeterminate { background: linear-gradient(90deg, var(--green) 50%, var(--control-line) 50%) 0 0 / 1.25rem 100%; }
+.file-loading progress:indeterminate::-moz-progress-bar { background: transparent; }
 .drop-illustration { position: relative; width: 64px; height: 70px; margin: 0 auto 1.3rem; }
 .paper-sheet { display: flex; align-items: center; justify-content: center; position: absolute; inset: 3px 6px; border: 1px solid var(--accent-line); border-radius: 0.35rem; background: var(--paper); color: var(--green); transform: rotate(7deg); }
 .paper-sheet-back { background: var(--accent-surface); transform: translateX(-8px) rotate(-9deg); }
@@ -196,6 +209,8 @@ dialog h3 { margin-top: 0; }
   button { transition: transform 140ms ease; }
   .workspace { animation: settle-in 260ms ease both; }
   #engine-status[data-state='loading']::before { animation: breathe 1.2s ease-in-out infinite alternate; }
+  .file-loading progress:indeterminate { animation: file-waiting 900ms linear infinite; }
+  @keyframes file-waiting { to { background-position: 1.25rem 0; } }
   @keyframes settle-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes breathe { from { opacity: 0.4; } to { opacity: 1; } }
 }

@@ -114,7 +114,9 @@ image-size cap. The preview module also observes worker stream errors: this pinn
 PDF.js version can otherwise resolve a partially rendered page after a stream
 error, even with strict error handling enabled.
 
-Each PDF/image processing job has a 30-second deadline. Success, failure, cancellation, and
+Each PDF/image processing job has a 30-second deadline. Initial loading of chosen
+files is separate, because cloud folders can be slow: it stops after 5 minutes
+without new file data. Success, failure, cancellation, and
 timeout terminate its worker, discarding the WASM high-water allocation. Original
 File references remain in the page for retry until the session is cleared.
 Only one inspection/export job runs at a time.

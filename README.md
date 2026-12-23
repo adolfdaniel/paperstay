@@ -33,6 +33,11 @@ Only one previous step is retained in memory, not a full undo history. Clear ses
 releases it along with the active files. PDF results above the 20 MiB input limit
 and ZIP/image results are download-only.
 
+Adding a file shows its loading progress beside the picker, with **Cancel loading**.
+Browsers do not report iCloud Drive or other cloud-folder download progress, so the
+page says it is waiting until file data arrives. Loading stops only after 5 minutes
+without new data; if that happens, download the file to your device and add it again.
+
 **Appearance** follows the system by default, with explicit Light and Dark options.
 Only an explicit appearance preference is saved in local storage; choosing System
 removes it. Document contents, names, edits, and results are never saved there.

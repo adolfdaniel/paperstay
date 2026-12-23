@@ -117,6 +117,13 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
             <label for="files">Add PDF files (or drop them here)</label>
             <p class="drop-note">No upload. No account. Just your files and your browser.</p>
             <input id="files" type="file" accept=".pdf,application/pdf" multiple disabled />
+            <p id="file-message" class="file-message">Getting your PDF tools ready. You can add files in a moment.</p>
+            <div id="file-loading" class="file-loading" hidden>
+              <p id="file-loading-name"></p>
+              <progress id="file-progress" aria-labelledby="file-loading-name"></progress>
+              <p id="file-loading-detail"></p>
+              <button id="cancel-loading" type="button">Cancel loading</button>
+            </div>
           </div>
           <ol id="documents" class="documents" aria-label="PDF merge order"></ol>
           <div id="previews" class="preview-panel" aria-labelledby="preview-heading" hidden></div>
@@ -201,7 +208,8 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
             Previews show source files, not exported results. Compatibility remains experimental.
             Use copies, not your only copy of an important document.</p>
           <p>Provisional limits: 20 files, 20 MiB combined, 200 output pages,
-            30 seconds per PDF/image job; OCR allows 5 selected pages and 2 minutes.
+            30 seconds per PDF/image job, not counting the initial loading of chosen files;
+            OCR allows 5 selected pages and 2 minutes.
             These are not guarantees against browser memory exhaustion.</p>
           <p>Documents are processed on your device and are not uploaded. The host can still
             log ordinary application requests. Browser storage can be evicted; clearing a session
@@ -230,6 +238,11 @@ const merge = element<HTMLButtonElement>('merge')
 const cancel = element<HTMLButtonElement>('cancel')
 const clear = element<HTMLButtonElement>('clear')
 const status = element<HTMLParagraphElement>('job-status')
+const fileMessage = element<HTMLParagraphElement>('file-message')
+const fileLoading = element<HTMLDivElement>('file-loading')
+const fileLoadingName = element<HTMLParagraphElement>('file-loading-name')
+const fileLoadingDetail = element<HTMLParagraphElement>('file-loading-detail')
+const fileProgress = element<HTMLProgressElement>('file-progress')
 const engineStatus = element<HTMLParagraphElement>('engine-status')
 const download = element<HTMLAnchorElement>('download')
 const appearance = element<HTMLSelectElement>('appearance')
@@ -258,7 +271,26 @@ let previousStep: { inputs: Input[]; tool: Tool; filename: string } | undefined
 let previewAssets: Awaited<ReturnType<typeof preparePreviews>> | undefined
 let ocrAssets: Awaited<ReturnType<typeof prepareOcr>> | undefined
 let ocrFailure = ''
+let dropRefused = false
 let offline: { beforeJob(): Promise<void>; refresh(): void } | undefined
+
+const JOB_TIMEOUT_MS = 30_000
+const READ_TIMEOUT_MS = 300_000
+const REVEAL_DELAY_MS = 200
+const STALL_DELAY_MS = 1_500
+const ENGINE_FAILED = 'The PDF tools could not start. Reload this page to add files.'
+const PICKER_HINT = 'Files in iCloud Drive or another cloud folder may take a moment to download before they appear here.'
+const CLOUD_RETRY = 'If it is in iCloud Drive or another cloud folder, download it to this device, then add it again.'
+
+// Only #job-status is a live region; #file-message shows the same text beside the picker.
+function report(text: string): void {
+  status.textContent = text
+  fileMessage.textContent = text
+}
+
+function formatBytes(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KiB` : `${(bytes / 1024 / 1024).toFixed(1)} MiB`
+}
 
 function current() { return tools[tool.value as Tool] }
 function compatible(input: Input) { return input.kind === (tool.value === 'images' ? 'image' : 'pdf') }
@@ -282,6 +314,7 @@ function discardOutput(): void {
 
 function invalidate(): void {
   acknowledgment.checked = false
+  fileMessage.textContent = ''
   discardOutput()
 }
 
@@ -364,6 +397,7 @@ function update(): void {
   }
   list.setAttribute('aria-label', tool.value === 'merge' ? 'PDF merge order' : 'Tool input order')
   cancel.disabled = !busy
+  if (!busy) fileLoading.hidden = true
   clear.disabled = !inputs.length && !busy && !outputUrl && !previousStep
   element('previous-step').hidden = !previousStep
   backStep.disabled = busy
@@ -376,7 +410,7 @@ function update(): void {
   element('file-drop').classList.toggle('has-files', inputs.length > 0)
   const bytes = inputs.reduce((total, input) => total + input.file.size, 0)
   element('session-summary').textContent = inputs.length
-    ? `${inputs.length} ${inputs.length === 1 ? 'file' : 'files'} / ${bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KiB` : `${(bytes / 1024 / 1024).toFixed(1)} MiB`} on your device`
+    ? `${inputs.length} ${inputs.length === 1 ? 'file' : 'files'} / ${formatBytes(bytes)} on your device`
     : 'A clean slate. Your originals stay untouched.'
   list.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button')
     .forEach((control) => { control.disabled = busy })
@@ -543,36 +577,97 @@ function explain(error: unknown, files: File[] = []): string {
 }
 
 async function addFiles(files: File[]): Promise<void> {
-  if (!processor || operation || !files.length) return
+  if (operation || !files.length) return
+  if (!processor) {
+    const failed = engineStatus.dataset.state === 'error'
+    dropRefused = !failed
+    report(failed ? ENGINE_FAILED
+      : 'Your files were not added because the PDF tools are still getting ready. Add them again in a moment.')
+    return
+  }
   if (current().single && inputs.length + files.length > 1) {
-    status.textContent = `${tool.value === 'extract' ? 'Extract' : current().title} requires exactly one PDF. Remove the current file before adding another.`
+    report(`${tool.value === 'extract' ? 'Extract' : current().title} requires exactly one PDF. Remove the current file before adding another.`)
     return
   }
   if (inputs.some((input) => !compatible(input))) {
-    status.textContent = 'Remove incompatible files before adding files for this tool.'
+    report('Remove incompatible files before adding files for this tool.')
     return
   }
   invalidate()
   previews?.clear()
   const controller = new AbortController()
-  let timedOut = false
-  const deadline = window.setTimeout(() => { timedOut = true; controller.abort() }, 30_000)
+  let timedOut = '' as '' | 'read' | 'job'
+  let deadline: number | undefined
+  let stall: number | undefined
+  let reading = -1
+  let received = 0
+  let hinted = false
+  let readingDone = false
+  let named = files
+  const live = () => operation === controller && !controller.signal.aborted
+  const arm = (kind: 'read' | 'job') => {
+    window.clearTimeout(deadline)
+    deadline = window.setTimeout(() => {
+      if (controller.signal.aborted) return
+      timedOut = kind
+      controller.abort()
+    }, kind === 'read' ? READ_TIMEOUT_MS : JOB_TIMEOUT_MS)
+  }
+  const showFile = (index: number) => {
+    fileLoadingName.textContent = `Loading ${files[index].name} (${index + 1} of ${files.length})`
+    fileLoadingDetail.textContent = 'Opening file...'
+    fileProgress.removeAttribute('value')
+  }
+  const onRead = (index: number, loaded: number) => {
+    if (!live() || index < reading || (index === reading && loaded <= received)) return
+    if (index !== reading) showFile(index)
+    reading = index
+    received = loaded
+    arm('read')
+    const { size } = files[index]
+    if (loaded > 0) {
+      fileProgress.max = size
+      fileProgress.value = loaded
+      fileLoadingDetail.textContent = `${formatBytes(loaded)} of ${formatBytes(size)}`
+    }
+    window.clearTimeout(stall)
+    if (loaded >= size) return
+    stall = window.setTimeout(() => {
+      if (!live()) return
+      const text = 'Waiting for file data. If this file is in iCloud Drive or another cloud folder, it may still be downloading.'
+      fileLoadingDetail.textContent = text
+      if (!hinted) status.textContent = text
+      hinted = true
+    }, STALL_DELAY_MS)
+  }
   operation = controller
   update()
-  status.textContent = 'Checking your files locally...'
+  showFile(0)
+  status.textContent = fileLoadingName.textContent
+  arm('job')
+  // Fast local files finish before this, so the panel does not flicker.
+  const reveal = window.setTimeout(() => { if (live()) fileLoading.hidden = false }, REVEAL_DELAY_MS)
   try {
     await offline?.beforeJob()
     const all = [...inputs.map((input) => input.file), ...files]
     if (all.length > MAX_FILES || all.reduce((n, file) => n + file.size, 0) > MAX_INPUT_BYTES) {
       throw new ProcessingError('limit')
     }
+    const bytes = await readInputs(files, controller.signal, onRead)
+    readingDone = true
+    window.clearTimeout(stall)
+    arm('job')
+    if (live()) {
+      status.textContent = fileLoadingDetail.textContent = 'Checking your files locally...'
+      fileProgress.removeAttribute('value')
+    }
     let counts: number[]
     const imageInput = tool.value === 'images'
     if (imageInput) {
-      await inspectImages(all, controller.signal)
+      named = all
+      await inspectImages(all, controller.signal, new Map(files.map((file, index) => [file, bytes[index]])))
       counts = files.map(() => 1)
     } else {
-      const bytes = await readInputs(files, controller.signal)
       const result = await processor.run({ type: 'inspect', inputs: bytes }, controller.signal)
       if (result.type !== 'inspect') throw new ProcessingError('engine')
       counts = result.documents.map((document) => document.pages)
@@ -591,19 +686,41 @@ async function addFiles(files: File[]): Promise<void> {
       : tool.value === 'merge' ? 'Files added. Arrange your files and select pages in Preview pages or the range fields.'
         : 'File added. Select your pages in Preview pages, or enter a range.'
   } catch (error) {
-    if (operation === controller) status.textContent = explain(
-      timedOut ? new ProcessingError('timeout') : controller.signal.aborted ? new ProcessingError('cancelled') : error,
-      tool.value === 'images' ? [...inputs.map((input) => input.file), ...files] : files)
+    if (operation !== controller) return
+    const unreadable = !readingDone && error instanceof ProcessingError && error.code === 'invalid' &&
+      error.inputIndex !== undefined ? files[error.inputIndex] : undefined
+    if (timedOut === 'read') {
+      report(`${files[reading].name}: No file data arrived for 5 minutes. ${CLOUD_RETRY}`)
+    } else if (timedOut) {
+      report(explain(new ProcessingError('timeout')))
+    } else if (controller.signal.aborted) {
+      report(explain(new ProcessingError('cancelled')))
+    } else if (unreadable?.size) {
+      report(`${unreadable.name}: This file could not be read. ${CLOUD_RETRY}`)
+    } else {
+      report(explain(error, named))
+    }
   } finally {
     window.clearTimeout(deadline)
+    window.clearTimeout(stall)
+    window.clearTimeout(reveal)
     if (operation === controller) {
+      const refocus = fileLoading.contains(document.activeElement)
       operation = undefined
       render()
+      if (refocus) picker.focus()
     }
   }
 }
 
+function clearPickerHint(): void {
+  if (fileMessage.textContent === PICKER_HINT) fileMessage.textContent = ''
+}
+// Safari may download cloud files before it fires change, when no other feedback is possible.
+picker.addEventListener('click', () => { fileMessage.textContent = PICKER_HINT })
+picker.addEventListener('cancel', clearPickerHint)
 picker.addEventListener('change', () => {
+  clearPickerHint()
   void addFiles(Array.from(picker.files ?? []))
   picker.value = ''
 })
@@ -647,6 +764,7 @@ filename.addEventListener('input', () => {
   if (outputUrl) download.download = downloadName()
 })
 cancel.addEventListener('click', () => operation?.abort())
+element('cancel-loading').addEventListener('click', () => operation?.abort())
 clear.addEventListener('click', () => {
   previews?.clear()
   operation?.abort()
@@ -731,6 +849,7 @@ merge.addEventListener('click', async () => {
     (current().single && inputs.length !== 1) || (mode === 'organize' && !inputs[0].plan.length) ||
     (mode === 'ocr' && !ocrAssets)) return
   previews?.clear()
+  fileMessage.textContent = ''
   discardOutput()
   const controller = new AbortController()
   let timedOut = false
@@ -856,6 +975,8 @@ async function start(): Promise<void> {
     processor = prepared
     engineStatus.dataset.state = 'ready'
     engineStatus.textContent = 'Local processing engine ready.'
+    if (dropRefused) report('Ready. Add or drop your files again.')
+    else fileMessage.textContent = ''
     update()
   } catch (error) {
     prepared?.dispose()
@@ -864,6 +985,8 @@ async function start(): Promise<void> {
     engineStatus.textContent = error instanceof PreviewError
       ? error.message
       : 'The local processing engine could not start. Reload this page. If it keeps happening, the site may be missing application assets.'
+    if (dropRefused) report(ENGINE_FAILED)
+    else fileMessage.textContent = ENGINE_FAILED
   }
 }
 

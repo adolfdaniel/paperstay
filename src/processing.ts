@@ -98,7 +98,9 @@ export async function prepareProcessor(): Promise<Processor> {
   }
 }
 
-export async function readInputs(files: File[], signal: AbortSignal): Promise<ArrayBuffer[]> {
+export async function readInputs(
+  files: File[], signal: AbortSignal, onProgress?: (index: number, loaded: number) => void,
+): Promise<ArrayBuffer[]> {
   if (
     files.length === 0 ||
     files.length > MAX_FILES ||
@@ -110,10 +112,12 @@ export async function readInputs(files: File[], signal: AbortSignal): Promise<Ar
   for (const [index, file] of files.entries()) {
     if (signal.aborted) throw new ProcessingError('cancelled')
     if (file.size === 0) throw new ProcessingError('invalid', index)
+    onProgress?.(index, 0)
     inputs.push(await new Promise<ArrayBuffer>((resolve, reject) => {
       const reader = new FileReader()
       const cleanup = () => signal.removeEventListener('abort', abort)
       const abort = () => reader.abort()
+      reader.onprogress = (event) => onProgress?.(index, event.loaded)
       reader.onload = () => {
         cleanup()
         resolve(reader.result as ArrayBuffer)

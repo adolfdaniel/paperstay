@@ -123,16 +123,20 @@ async function verifyReadback(signal: AbortSignal): Promise<void> {
   }
 }
 
-export async function inspectImages(files: File[], signal: AbortSignal): Promise<{ width: number; height: number }[]> {
+export async function inspectImages(
+  files: File[], signal: AbortSignal, loaded?: ReadonlyMap<File, ArrayBuffer>,
+): Promise<{ width: number; height: number }[]> {
   const result = []
   let total = 0
   for (const [index, file] of files.entries()) {
     try {
-      const [bytes] = await readInputs([file], signal)
+      const known = loaded?.get(file)
+      const bytes = known ?? (await readInputs([file], signal))[0]
       const size = dimensions(bytes)
       total += size.width * size.height
       if (total > MAX_PIXELS) throw new ProcessingError('limit')
-      const bitmap = await decode(file, signal)
+      // Decoding the File itself would read it from disk or cloud storage again.
+      const bitmap = await decode(known ? new Blob([known], { type: file.type }) : file, signal)
       try {
         if (bitmap.width * bitmap.height !== size.width * size.height) throw new ProcessingError('invalid')
         result.push({ width: bitmap.width, height: bitmap.height })
